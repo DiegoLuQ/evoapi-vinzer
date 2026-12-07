@@ -19,6 +19,7 @@ from fastapi import APIRouter, Request, HTTPException, Header, Depends, Response
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 
 import core.config as cfg
+from evolution_client import WEBHOOK_TOKEN_HEADER, build_webhook_token
 from core.config import (
     BASE_DIR, HOST, PORT, BASE_URL, EVOLUTION_API_URL, EVOLUTION_API_KEY, EVOLUTION_INSTANCE,
     VINZER_API_KEY, VINZER_ADMIN_KEY, VINZER_WEBHOOK_URL, VINZER_GLOBAL_WEBHOOK_URL,
@@ -70,7 +71,12 @@ async def evolution_webhook_receiver(request: Request):
        solo registra una etiqueta descriptiva limpia '[Cliente envió un Video 🎬]'.
     5. Marca el contacto como 'Bidireccional / Seguro' y reacciona con un emoji.
     6. Escenario 2: Captura CONNECTION_UPDATE close -> activa alerta y despacha correo.
+    Solo acepta peticiones con el token que el gateway registra en Evolution.
     """
+    received = request.headers.get(WEBHOOK_TOKEN_HEADER, "")
+    if not hmac.compare_digest(received.encode("utf-8"), build_webhook_token(EVOLUTION_API_KEY).encode("utf-8")):
+        raise HTTPException(status_code=401, detail="Token de webhook inválido.")
+
     try:
         payload = await request.json()
         event = payload.get("event")

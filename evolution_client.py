@@ -1,6 +1,16 @@
 import os
+import hmac
+import hashlib
 import httpx
 from typing import Dict, Any, Optional, List
+
+WEBHOOK_TOKEN_HEADER = "X-Evo-Webhook-Token"
+
+
+def build_webhook_token(api_key: str) -> str:
+    """Token que Evolution envía en cada webhook. Se deriva de la API key para no exponerla."""
+    return hmac.new(api_key.encode("utf-8"), b"evolution-webhook", hashlib.sha256).hexdigest()
+
 
 class EvolutionClient:
     def __init__(self, base_url: str, api_key: str):
@@ -671,6 +681,7 @@ class EvolutionClient:
             "webhook": {
                 "enabled": True,
                 "url": webhook_url,
+                "headers": {WEBHOOK_TOKEN_HEADER: build_webhook_token(self.api_key)},
                 "webhookByEvents": False,
                 "events": events
             }

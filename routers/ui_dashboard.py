@@ -700,7 +700,7 @@ async def list_chats():
     cursor = conn.cursor()
     cursor.execute("""
         SELECT 
-            COALESCE(o.client_phone, m.phone) as phone,
+            all_phones.phone as phone,
             COALESCE(o.client_name, c.name, 'Contacto') as client_name,
             COALESCE(o.pet_name, 'Mascota') as pet_name,
             COALESCE(o.tracking_code, '') as tracking_code,
@@ -708,25 +708,25 @@ async def list_chats():
             last_m.content_text as last_message,
             last_m.direction as last_direction,
             last_m.created_at as last_message_at,
-            COUNT(m.id) as total_messages
+            COALESCE(last_m.total, 0) as total_messages
         FROM (
             SELECT DISTINCT phone FROM chat_messages
             UNION
             SELECT client_phone as phone FROM clients_orders
         ) all_phones
-        LEFT JOIN clients_orders o ON all_phones.phone = o.client_phone
+        LEFT JOIN clients_orders o ON o.id = (
+            SELECT MAX(o2.id) FROM clients_orders o2 WHERE o2.client_phone = all_phones.phone
+        )
         LEFT JOIN contacts c ON all_phones.phone = c.phone
-        LEFT JOIN chat_messages m ON all_phones.phone = m.phone
         LEFT JOIN (
-            SELECT m1.phone, m1.content_text, m1.direction, m1.created_at
+            SELECT m1.phone, m1.content_text, m1.direction, m1.created_at, m2.total
             FROM chat_messages m1
             INNER JOIN (
-                SELECT phone, MAX(id) as max_id
+                SELECT phone, MAX(id) as max_id, COUNT(*) as total
                 FROM chat_messages
                 GROUP BY phone
             ) m2 ON m1.id = m2.max_id
         ) last_m ON all_phones.phone = last_m.phone
-        GROUP BY all_phones.phone
         ORDER BY COALESCE(last_m.created_at, o.created_at) DESC
     """)
     rows = cursor.fetchall()

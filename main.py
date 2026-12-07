@@ -38,11 +38,15 @@ if os.path.exists(frontend_dist_assets):
     app.mount("/assets", StaticFiles(directory=frontend_dist_assets), name="frontend_assets")
 
 
+# Únicas rutas /api que no usan la sesión del panel. El webhook valida su propio token.
+PUBLIC_API_PATHS = {"/api/auth/login", "/api/auth/logout", "/api/webhook/evolution"}
+
+
 @app.middleware("http")
 async def dashboard_auth_middleware(request: Request, call_next):
-    """Protege todas las rutas de la interfaz (/api/ui/...) requiriendo token JWT activo."""
+    """Exige token JWT activo en todas las rutas /api, salvo PUBLIC_API_PATHS. Las /v1 usan API Key."""
     path = request.url.path
-    if path.startswith("/api/ui"):
+    if path.startswith("/api/") and path not in PUBLIC_API_PATHS:
         token = None
         auth_header = request.headers.get("authorization")
         if auth_header and auth_header.lower().startswith("bearer "):

@@ -1,4 +1,6 @@
 import os
+import hmac
+import hashlib
 import time
 import requests
 import json
@@ -12,6 +14,12 @@ ADMIN_KEY = os.getenv("VINZER_ADMIN_KEY", "")
 HEADERS = {
     "Authorization": f"Bearer {API_KEY}",
     "Content-Type": "application/json"
+}
+
+WEBHOOK_HEADERS = {
+    "X-Evo-Webhook-Token": hmac.new(
+        os.environ["EVOLUTION_API_KEY"].encode(), b"evolution-webhook", hashlib.sha256
+    ).hexdigest()
 }
 
 def run_tests():
@@ -138,7 +146,7 @@ def run_tests():
             "message": {"conversation": "Hola, quiero recibir notificaciones de seguimiento. Código: AB12CD, para mi mascota Duki"}
         }
     }
-    r_wame = requests.post(f"{BASE_URL}/api/webhook/evolution", json=inbound_wame_payload)
+    r_wame = requests.post(f"{BASE_URL}/api/webhook/evolution", headers=WEBHOOK_HEADERS, json=inbound_wame_payload)
     assert r_wame.status_code == 200
     wame_res = r_wame.json()
     assert wame_res.get("action") == "contact_subscribed"
@@ -154,7 +162,7 @@ def run_tests():
             "message": {"conversation": "no más que agradecerles por todo"}
         }
     }
-    r_fp = requests.post(f"{BASE_URL}/api/webhook/evolution", json=fp_payload)
+    r_fp = requests.post(f"{BASE_URL}/api/webhook/evolution", headers=WEBHOOK_HEADERS, json=fp_payload)
     assert r_fp.status_code == 200
     assert r_fp.json().get("action") != "contact_opted_out", "False positive triggered opt-out!"
     print("✓ False positive protection verified ('no más que agradecerles' did NOT opt-out)")
