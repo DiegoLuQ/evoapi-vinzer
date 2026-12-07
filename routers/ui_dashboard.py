@@ -740,12 +740,6 @@ async def get_chat_messages(phone: str):
     history = get_chat_history(clean)
     return history
 
-@router.get("/api/chat/history")
-async def get_chat_history_query(phone: str):
-    """Fallback para consulta de historial por query param (?phone=...)."""
-    clean = sanitize_phone(phone)
-    return get_chat_history(clean)
-
 class ToggleBlockRequest(BaseModel):
     block: Optional[bool] = None
 
@@ -898,15 +892,34 @@ async def toggle_account_contact_block_endpoint(account_code: str, phone: str, b
 
 @router.post("/api/chat/{phone}/send")
 async def send_direct_chat_message(phone: str, body: SendDirectChatRequest):
-    """Permite al operador responder al cliente directamente desde el visor de chat."""
+    """Permite al operador responder al cliente directamente desde el visor de chat.
+
+    Con `account_code` responde desde la línea de ese crematorio y respeta sus bloqueos y su modo pruebas.
+    """
     clean = sanitize_phone(phone)
+    if not clean:
+        raise HTTPException(status_code=400, detail="Teléfono inválido")
     raw_text = body.message.strip()
     if not raw_text:
         raise HTTPException(status_code=400, detail="Mensaje vacío")
 
+    target_instance = (body.from_instance or cfg.ACTIVE_SHARED_INSTANCE).strip()
+    if body.account_code:
+        acc = get_account(body.account_code)
+        if not acc:
+            raise HTTPException(status_code=404, detail="Cuenta de crematorio no encontrada.")
+        opt = is_contact_opted_out_for_account(acc["account_code"], clean)
+        if opt and opt.get("opted_out") == 1:
+            raise HTTPException(status_code=409, detail="El número está bloqueado o dado de baja para este crematorio.")
+        if (acc.get("environment") or "sandbox").strip().lower() == "sandbox" and not is_phone_whitelisted(clean):
+            raise HTTPException(status_code=403, detail="El crematorio está en modo pruebas y el número no está en la Whitelist.")
+        if acc.get("channel_mode") == "shared_pro":
+            target_instance = cfg.ACTIVE_SHARED_INSTANCE
+        else:
+            target_instance = (acc.get("channel_name") or cfg.ACTIVE_SHARED_INSTANCE).strip()
+
     final_message = shield.resolve_spintax(raw_text)
     delay_ms = shield.calculate_text_delay(final_message)
-    target_instance = (body.from_instance or EVOLUTION_INSTANCE).strip()
 
     async with shield.dispatch_guard(target_instance):
         send_res = await evo_client.send_text_message(

@@ -238,18 +238,22 @@ export const api = {
 
   // --- Chat & Forensic Logs ---
   async getChatHistory(phone: string): Promise<ChatMessage[]> {
-    const res = await fetch(`/api/chat/history?phone=${phone}`);
+    const res = await fetch(`/api/chat/${phone}`);
     if (!res.ok) return [];
     return res.json();
   },
 
-  async sendChatMessage(phone: string, message: string) {
-    const res = await fetch('/api/chat/send-direct', {
+  async sendChatMessage(phone: string, message: string, options: { account_code?: string; from_instance?: string } = {}) {
+    const res = await fetch(`/api/chat/${phone}/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone, message }),
+      body: JSON.stringify({ message, ...options }),
     });
-    return res.json();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      throw new Error(typeof data.detail === 'string' ? data.detail : 'WhatsApp no aceptó el mensaje. Revisa que la línea esté conectada.');
+    }
+    return data;
   },
 
   async getAuditLogs(): Promise<AuditLog[]> {

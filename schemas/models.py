@@ -276,6 +276,7 @@ class SendMediaRequest(BaseModel):
 class SendDirectChatRequest(BaseModel):
     message: str
     from_instance: Optional[str] = None
+    account_code: Optional[str] = None
 
 
 # ==============================================================================

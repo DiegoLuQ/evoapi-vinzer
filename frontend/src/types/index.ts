@@ -86,7 +86,7 @@ export interface SystemAlert {
 export interface ChatMessage {
   id: number;
   phone: string;
-  direction: 'inbound' | 'outbound';
+  direction: 'incoming' | 'outgoing';
   content_text: string;
   media_type: string;
   reaction_emoji?: string;

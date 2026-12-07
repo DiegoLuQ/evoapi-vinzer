@@ -178,7 +178,9 @@ export const AccountsTab: React.FC = () => {
     if (!replyText.trim() || !selectedChatPhone || !chatModalAccount) return;
     setSendingReply(true);
     try {
-      await api.sendChatMessage(selectedChatPhone, replyText.trim());
+      await api.sendChatMessage(selectedChatPhone, replyText.trim(), {
+        account_code: chatModalAccount.account_code,
+      });
       setReplyText('');
       await loadChatHistory(chatModalAccount.account_code, selectedChatPhone);
     } catch (err: any) {

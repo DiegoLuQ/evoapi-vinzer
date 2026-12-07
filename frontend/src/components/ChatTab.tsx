@@ -15,7 +15,10 @@ export const ChatTab: React.FC<ChatTabProps> = ({ selectedPlatform }) => {
   const [mobileView, setMobileView] = useState<'thread' | 'contact'>('thread');
 
   const fetchHistory = async () => {
-    if (!phone) return;
+    if (!phone) {
+      setMessages([]);
+      return;
+    }
     const history = await api.getChatHistory(phone);
     setMessages(history);
   };
@@ -28,10 +31,17 @@ export const ChatTab: React.FC<ChatTabProps> = ({ selectedPlatform }) => {
     e.preventDefault();
     if (!inputText.trim() || !phone) return;
     setLoading(true);
-    await api.sendChatMessage(phone, inputText.trim());
-    setInputText('');
-    await fetchHistory();
-    setLoading(false);
+    try {
+      await api.sendChatMessage(phone, inputText.trim(), {
+        from_instance: selectedPlatform?.assigned_channel || undefined,
+      });
+      setInputText('');
+      await fetchHistory();
+    } catch (err: any) {
+      alert('Error enviando mensaje: ' + err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -146,7 +156,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({ selectedPlatform }) => {
             </div>
           ) : (
             messages.map((m) => {
-              const isOut = m.direction === 'outbound';
+              const isOut = m.direction === 'outgoing';
               return (
                 <div key={m.id} className={`flex ${isOut ? 'justify-end' : 'justify-start'}`}>
                   <div
@@ -179,7 +189,7 @@ export const ChatTab: React.FC<ChatTabProps> = ({ selectedPlatform }) => {
           />
           <button
             type="submit"
-            disabled={loading || !inputText.trim()}
+            disabled={loading || !phone || !inputText.trim()}
             className="evo-btn-primary disabled:opacity-50 px-4 py-2.5 text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
           >
             <Send className="w-4 h-4" />
