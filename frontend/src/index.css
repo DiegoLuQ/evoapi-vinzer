@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --evo-canvas: #090d16;
+  --evo-surface: #111827;
+  --evo-nested: #0b1120;
+  --evo-border: #1e293b;
+  --evo-border-hover: #334155;
+  --evo-primary: #10b981;
+  --evo-tech: #38bdf8;
+}
+
+body {
+  margin: 0;
+  background-color: var(--evo-canvas);
+  color: #f8fafc;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Scrollbar sutil y uniforme */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #090d16;
+}
+::-webkit-scrollbar-thumb {
+  background: #1e293b;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Utilidades de superficie y botones del sistema de diseño EvoAPI */
+.evo-card {
+  background-color: #111827;
+  border: 1px solid #1e293b;
+  border-radius: 1rem;
+  transition: border-color 150ms ease;
+}
+.evo-card:hover {
+  border-color: #334155;
+}
+
+.evo-nested {
+  background-color: #0b1120;
+  border: 1px solid #1e293b;
+  border-radius: 0.75rem;
+}
+
+.evo-btn-primary {
+  background-color: #10b981;
+  color: #04130e;
+  font-weight: 700;
+  border: 1px solid #34d399;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+.evo-btn-primary:hover {
+  background-color: #34d399;
+}
+
+.evo-btn-secondary {
+  background-color: #0f172a;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+.evo-btn-secondary:hover {
+  background-color: #1e293b;
+  border-color: #475569;
+  color: #ffffff;
+}

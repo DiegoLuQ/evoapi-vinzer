@@ -1,0 +1,3244 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sandbox Evolution API v2.3.7 — Laboratorio Anti-Bloqueo & Multimedia</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    @keyframes pulse-subtle {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+    .pulse-connecting { animation: pulse-subtle 1.5s infinite; }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-slate-800/90 backdrop-blur border-b border-slate-700 sticky top-0 z-50 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xl border border-emerald-500/30">
+        <i class="fa-brands fa-whatsapp"></i>
+      </div>
+      <div>
+        <h1 class="text-base font-bold text-white flex items-center gap-2">
+          Evolution API v2.3.7 
+          <span class="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full font-medium">WhatsAppShield</span>
+          <span class="text-[10px] bg-sky-500/10 text-sky-300 border border-sky-500/30 px-2 py-0.5 rounded-full font-mono flex items-center gap-1 font-semibold">
+            <i class="fa-solid fa-database text-sky-400"></i> {{ db_provider }}
+          </span>
+        </h1>
+        <p class="text-xs text-slate-400">Motor Anti-Bloqueo • Variabilidad Spintax • Multimedia • Grupos</p>
+      </div>
+    </div>
+
+    <!-- WhatsApp Status Pill -->
+    <div class="flex items-center gap-3 bg-slate-900/90 px-3.5 py-1.5 rounded-xl border border-slate-700">
+      <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Estado:</span>
+      <span id="wsp-status-badge" class="px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 bg-yellow-500/20 text-yellow-300 border border-yellow-500/40">
+        <span class="w-2 h-2 rounded-full bg-yellow-400 animate-ping"></span> Verificando...
+      </span>
+      <button onclick="checkConnectionStatus()" title="Actualizar estado" class="text-slate-400 hover:text-white text-xs transition">
+        <i class="fa-solid fa-arrows-rotate"></i>
+      </button>
+      <button id="btn-logout" onclick="disconnectWhatsApp()" class="hidden text-xs bg-red-500/20 text-red-300 border border-red-500/30 hover:bg-red-500/30 px-2.5 py-1 rounded-lg transition">
+        Desconectar
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Navigation Tabs -->
+  <nav class="bg-slate-800 border-b border-slate-700 px-6">
+    <div class="max-w-7xl mx-auto flex gap-2 overflow-x-auto py-2 text-xs font-medium">
+      <button onclick="switchTab('tab-status')" id="nav-tab-status" class="tab-btn px-4 py-2 rounded-xl bg-slate-700 text-white flex items-center gap-2 transition">
+        <i class="fa-solid fa-server text-emerald-400"></i> Sesiones WhatsApp & Red ISP
+      </button>
+      <button onclick="switchTab('tab-phases')" id="nav-tab-phases" class="tab-btn px-4 py-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-700/50 flex items-center gap-2 transition">
+        <i class="fa-solid fa-paw text-amber-400"></i> Crematorio: Etapas Dinámicas & STOPNOT
+      </button>
+      <button onclick="switchTab('tab-media')" id="nav-tab-media" class="tab-btn px-4 py-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-700/50 flex items-center gap-2 transition">
+        <i class="fa-solid fa-photo-film text-purple-400"></i> Laboratorio Multimedia
+      </button>
+      <button onclick="switchTab('tab-groups')" id="nav-tab-groups" class="tab-btn px-4 py-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-700/50 flex items-center gap-2 transition">
+        <i class="fa-solid fa-users text-sky-400"></i> Gestor de Grupos
+      </button>
+      <button onclick="switchTab('tab-chat')" id="nav-tab-chat" class="tab-btn px-4 py-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-700/50 flex items-center gap-2 transition">
+        <i class="fa-solid fa-comments text-emerald-400"></i> Chat en Vivo
+      </button>
+      <button onclick="switchTab('tab-logs')" id="nav-tab-logs" class="tab-btn px-4 py-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-700/50 flex items-center gap-2 transition">
+        <i class="fa-solid fa-clock-rotate-left text-teal-400"></i> Bitácora Forense
+      </button>
+      <button onclick="switchTab('tab-clients')" id="nav-tab-clients" class="tab-btn px-4 py-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-700/50 flex items-center gap-2 transition">
+        <i class="fa-solid fa-key text-yellow-400"></i> Plataformas & API Keys
+      </button>
+    </div>
+  </nav>
+
+  <main class="max-w-7xl mx-auto px-6 py-6 flex-1 w-full space-y-6">
+
+    <!-- ========================================== -->
+    <!-- BANNER DE ALERTA: DESVINCULACIÓN DEL QR (ESCENARIO 2: 14 DÍAS / CELULAR) -->
+    <!-- ========================================== -->
+    <div id="global-disconnection-banner" class="hidden space-y-3 transition-all duration-300">
+      <!-- Se inyecta dinámicamente cuando el webhook o el sistema detecta 'close' -->
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 1: SESIONES WHATSAPP, CONFIGURACIÓN & RED (PROXY ISP / IP SERVIDOR) -->
+    <!-- ========================================== -->
+    <section id="tab-status" class="tab-content space-y-6">
+
+      <!-- Barra Superior de Gestión Multi-Sesión -->
+      <div class="bg-slate-800 rounded-2xl border border-slate-700 p-5 shadow-lg flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-server text-emerald-400"></i> Central de Sesiones WhatsApp & Escudos de Red (ISP / IP Servidor)
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Administra <strong class="text-white">X sesiones independientes</strong>. Cada sesión puede salir por un <strong class="text-sky-400">Proxy ISP Dedicado</strong> o usar directamente la <strong class="text-amber-300">IP del Servidor</strong>.
+          </p>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <button onclick="simulateDisconnectTest()" title="Simula una desvinculación de QR (Escenario 2: 14 días / celular)" class="bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-semibold px-3 py-2 rounded-xl transition flex items-center gap-1.5 shadow">
+            <i class="fa-solid fa-flask"></i> Probar Escenario 2
+          </button>
+          <button onclick="simulateProtocolOutageTest()" title="Simula un Apagón de Protocolo de Meta (Escenario 1: Error 405)" class="bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-semibold px-3 py-2 rounded-xl transition flex items-center gap-1.5 shadow">
+            <i class="fa-solid fa-bolt text-rose-400"></i> Probar Escenario 1
+          </button>
+          <button onclick="loadInstances()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium px-3.5 py-2 rounded-xl border border-slate-600 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-arrows-rotate"></i> Actualizar Sesiones
+          </button>
+          <button onclick="openCreateInstanceModal()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2 rounded-xl shadow-lg shadow-emerald-950/50 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-plus"></i> Nueva Sesión WhatsApp
+          </button>
+        </div>
+      </div>
+
+      <!-- Tarjeta Centinela de Protocolo WhatsApp Web & Versión de GitHub (Escenario 1: Anticipación) -->
+      <div id="github-sentinel-card" class="bg-gradient-to-r from-slate-800 via-slate-850 to-slate-800 rounded-2xl border border-slate-700/80 p-4 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 flex items-center justify-center text-lg flex-shrink-0">
+            <i class="fa-brands fa-github"></i>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-bold text-white flex items-center gap-1.5">
+                Vigilante de Protocolo Meta & Versión
+              </span>
+              <span id="badge-version-status" class="text-[10px] bg-slate-700 text-slate-300 px-2 py-0.5 rounded-full font-mono font-medium">
+                Consultando GitHub...
+              </span>
+            </div>
+            <div class="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-2 font-mono">
+              <span>Motor Instalado: <strong id="lbl-installed-version" class="text-emerald-400">v2.3.7</strong></span>
+              <span>•</span>
+              <span>Protocolo WA Web: <strong id="lbl-wa-web-version" class="text-sky-300">2.3000.xxxx</strong></span>
+              <span>•</span>
+              <span>Última en GitHub: <strong id="lbl-latest-version" class="text-white">v2.3.7</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
+          <button onclick="checkEngineVersion(true)" title="Consulta la API de GitHub en tiempo real" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs px-3 py-1.5 rounded-xl border border-slate-600 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-cloud-arrow-down text-indigo-400"></i> Verificar Actualización
+          </button>
+        </div>
+      </div>
+
+      <!-- Panel Desplegable: Crear o Configurar Sesión (Proxy ISP / IP Servidor + Protocolos) -->
+      <div id="instance-config-modal" class="hidden bg-slate-800 rounded-2xl border-2 border-emerald-500/40 p-6 shadow-2xl space-y-5">
+        <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+          <div>
+            <h3 id="modal-instance-title" class="text-sm font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-sliders text-emerald-400"></i> Configurar Sesión de WhatsApp
+            </h3>
+            <p id="modal-instance-subtitle" class="text-xs text-slate-400">Define si esta sesión usará un Proxy ISP dedicado o la IP del Servidor, y ajusta sus reglas Anti-Ban.</p>
+          </div>
+          <button onclick="closeInstanceModal()" class="text-slate-400 hover:text-white text-sm px-2 py-1">
+            <i class="fa-solid fa-xmark"></i> Cerrar
+          </button>
+        </div>
+
+        <form id="form-instance-config" onsubmit="saveInstanceConfig(event)" class="space-y-5">
+          <input type="hidden" id="cfg-mode" value="edit">
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Columna 1: Identidad y Red (Proxy ISP vs IP Servidor) -->
+            <div class="space-y-4 bg-slate-900/80 p-4 rounded-xl border border-slate-700/80">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+                <i class="fa-solid fa-globe"></i> 1. Identidad & Salida de Red (ISP / IP Servidor)
+              </h4>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Identificador de la Sesión (Instance Name)</label>
+                <input type="text" id="cfg-instance-name" required placeholder="Ej: plan_pro_central o tenant_ultra_1" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500">
+              </div>
+
+              <!-- Selector Modo de Red -->
+              <div class="space-y-2 pt-1">
+                <label class="block text-xs font-semibold text-slate-300">Modo de Conexión a Meta / WhatsApp:</label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <label class="cursor-pointer">
+                    <input type="radio" name="cfg_net_mode" id="cfg-net-server" value="server" onchange="toggleProxyFields()" checked class="peer sr-only">
+                    <div class="p-3 rounded-xl border border-slate-700 bg-slate-800/80 peer-checked:border-amber-500 peer-checked:bg-amber-500/10 transition">
+                      <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                        <i class="fa-solid fa-server text-amber-400"></i> IP del Servidor
+                      </div>
+                      <div class="text-[10px] text-slate-400 mt-0.5">Conexión directa sin Proxy ISP</div>
+                    </div>
+                  </label>
+                  <label class="cursor-pointer">
+                    <input type="radio" name="cfg_net_mode" id="cfg-net-proxy" value="proxy" onchange="toggleProxyFields()" class="peer sr-only">
+                    <div class="p-3 rounded-xl border border-slate-700 bg-slate-800/80 peer-checked:border-sky-500 peer-checked:bg-sky-500/10 transition">
+                      <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                        <i class="fa-solid fa-shield-halved text-sky-400"></i> Proxy ISP Dedicado
+                      </div>
+                      <div class="text-[10px] text-slate-400 mt-0.5">Escudo residencial estático (+56)</div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Campos de Proxy ISP (Ocultos si usa IP del Servidor) -->
+              <div id="cfg-proxy-fields" class="hidden space-y-3 pt-2 border-t border-slate-800">
+                <div class="grid grid-cols-3 gap-2">
+                  <div class="col-span-2">
+                    <label class="block text-[11px] text-slate-400 mb-1">Host / IP del Proxy ISP</label>
+                    <input type="text" id="cfg-proxy-host" placeholder="Ej: 190.114.25.10" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+                  </div>
+                  <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Puerto HTTP</label>
+                    <input type="text" id="cfg-proxy-port" placeholder="Ej: 3128" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+                  </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Protocolo</label>
+                    <select id="cfg-proxy-protocol" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                      <option value="http">http</option>
+                      <option value="https">https</option>
+                      <option value="socks5">socks5</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Usuario Proxy</label>
+                    <input type="text" id="cfg-proxy-user" placeholder="Opcional" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+                  </div>
+                  <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Password Proxy</label>
+                    <input type="password" id="cfg-proxy-pass" placeholder="Opcional" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Columna 2: Protocolos Anti-Detección y Llamadas -->
+            <div class="space-y-4 bg-slate-900/80 p-4 rounded-xl border border-slate-700/80">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                <i class="fa-solid fa-user-shield"></i> 2. Protocolos de Cuidado & Anti-Detección
+              </h4>
+
+              <div class="space-y-2.5 text-xs">
+                <label class="flex items-start gap-2.5 cursor-pointer bg-slate-800/70 p-2.5 rounded-lg border border-slate-700/60">
+                  <input type="checkbox" id="cfg-reject-call" onchange="toggleRejectCallMsg()" class="mt-0.5 accent-emerald-500">
+                  <div>
+                    <div class="font-semibold text-white">Rechazar Llamadas de Voz (`rejectCall`)</div>
+                    <div class="text-[11px] text-slate-400">Recomendado si el chip es propiedad del SaaS y está guardado en oficina.</div>
+                  </div>
+                </label>
+
+                <div id="cfg-msg-call-box" class="hidden">
+                  <label class="block text-[11px] text-slate-400 mb-1">Mensaje automático al rechazar llamada (`msgCall`):</label>
+                  <textarea id="cfg-msg-call" rows="2" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-xs text-white">Hola, este número es un asistente automatizado de notificaciones y no recibe llamadas de voz. Por favor escríbenos por mensaje de texto.</textarea>
+                </div>
+
+                <!-- Candados Obligatorios -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  <div class="bg-slate-800/50 p-2 rounded-lg border border-emerald-500/20 flex items-center justify-between">
+                    <span class="text-[11px] text-slate-300"><code>alwaysOnline: false</code></span>
+                    <span class="text-[10px] text-emerald-400 font-bold"><i class="fa-solid fa-lock"></i> Protegido</span>
+                  </div>
+                  <div class="bg-slate-800/50 p-2 rounded-lg border border-emerald-500/20 flex items-center justify-between">
+                    <span class="text-[11px] text-slate-300"><code>groupsIgnore: true</code></span>
+                    <span class="text-[10px] text-emerald-400 font-bold"><i class="fa-solid fa-lock"></i> Protegido</span>
+                  </div>
+                  <div class="bg-slate-800/50 p-2 rounded-lg border border-emerald-500/20 flex items-center justify-between">
+                    <span class="text-[11px] text-slate-300"><code>readMessages: false</code></span>
+                    <span class="text-[10px] text-emerald-400 font-bold"><i class="fa-solid fa-lock"></i> Protegido</span>
+                  </div>
+                  <div class="bg-slate-800/50 p-2 rounded-lg border border-emerald-500/20 flex items-center justify-between">
+                    <span class="text-[11px] text-slate-300"><code>syncFullHistory: false</code></span>
+                    <span class="text-[10px] text-emerald-400 font-bold"><i class="fa-solid fa-lock"></i> Protegido</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-end gap-3 pt-2 border-t border-slate-700">
+            <button type="button" onclick="closeInstanceModal()" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs text-slate-200 transition">
+              Cancelar
+            </button>
+            <button type="submit" id="cfg-submit-btn" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow-lg transition flex items-center gap-2">
+              <i class="fa-solid fa-floppy-disk"></i> Guardar Configuración de Sesión
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- QR Card Dinámico (Se abre para la sesión que necesite vincularse) -->
+      <div id="qr-section" class="bg-slate-800 rounded-2xl border-2 border-amber-500/40 p-6 shadow-xl hidden">
+        <div class="flex flex-col md:flex-row items-center justify-between gap-6">
+          <div class="space-y-3 max-w-lg">
+            <div class="inline-flex items-center gap-2 text-xs font-semibold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
+              <i class="fa-solid fa-qrcode"></i> Vinculación Baileys — Sesión: <span id="qr-instance-label" class="font-mono font-bold text-white">{{ instance_name }}</span>
+            </div>
+            <h2 class="text-xl font-bold text-white">Escanea el código QR con WhatsApp Business</h2>
+            <p class="text-sm text-slate-300">
+              Abre WhatsApp en el celular asignado, ve a <strong>Dispositivos vinculados > Vincular un dispositivo</strong> y apunta al código.
+            </p>
+            <div class="flex items-center gap-2 pt-1">
+              <button onclick="forceRegenerateQR()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs px-4 py-2 rounded-xl transition inline-flex items-center gap-2">
+                <i class="fa-solid fa-arrows-rotate"></i> Regenerar Código QR
+              </button>
+              <button onclick="document.getElementById('qr-section').classList.add('hidden')" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium text-xs px-3.5 py-2 rounded-xl transition">
+                Ocultar QR
+              </button>
+            </div>
+          </div>
+          <div class="flex flex-col items-center justify-center p-4 bg-white rounded-2xl shadow-inner min-w-[240px] min-h-[240px]">
+            <div id="qr-loading" class="text-slate-800 text-center space-y-2">
+              <i class="fa-solid fa-spinner fa-spin text-3xl text-emerald-600"></i>
+              <p class="text-xs font-medium">Cargando QR...</p>
+            </div>
+            <img id="qr-image" src="" alt="Código QR WhatsApp" class="w-56 h-56 hidden object-contain">
+          </div>
+        </div>
+      </div>
+
+      <!-- Grid de Tarjetas de Sesiones WhatsApp (X Sesiones) -->
+      <div id="instances-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 text-center text-xs text-slate-400">
+          <i class="fa-solid fa-spinner fa-spin text-lg mb-2 block text-emerald-400"></i>
+          Cargando sesiones de WhatsApp y configuración de red...
+        </div>
+      </div>
+
+      <!-- Health & Architecture KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow space-y-2">
+          <div class="flex items-center justify-between text-xs text-slate-400">
+            <span>Motor WhatsApp</span>
+            <i class="fa-solid fa-microchip text-emerald-400"></i>
+          </div>
+          <div class="text-lg font-bold text-white">Evolution API v2.3.7</div>
+          <p class="text-[11px] text-slate-400">Multi-Sesión Baileys Nativo</p>
+        </div>
+
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow space-y-2">
+          <div class="flex items-center justify-between text-xs text-slate-400">
+            <span>Escudo Anti-Bloqueo</span>
+            <i class="fa-solid fa-shield-cat text-amber-400"></i>
+          </div>
+          <div class="text-lg font-bold text-emerald-400">Cola Secuencial + Jitter</div>
+          <p class="text-[11px] text-slate-400">Spintax + Lock por Sesión</p>
+        </div>
+
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow space-y-2">
+          <div class="flex items-center justify-between text-xs text-slate-400">
+            <span>Webhook Bidireccional</span>
+            <i class="fa-solid fa-network-wired text-sky-400"></i>
+          </div>
+          <div class="text-lg font-bold text-white">Reacción +2s (🤍❤️💚💜)</div>
+          <p class="text-[11px] text-emerald-400">Zero-Blob Storage Activo</p>
+        </div>
+
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow space-y-2">
+          <div class="flex items-center justify-between text-xs text-slate-400">
+            <span>Aislamiento de Red</span>
+            <i class="fa-solid fa-globe text-purple-400"></i>
+          </div>
+          <div class="text-lg font-bold text-white">Proxy ISP / IP Host</div>
+          <p class="text-[11px] text-slate-400">Configuración independiente por chip</p>
+        </div>
+      </div>
+
+    </section>
+
+    
+
+    <!-- ========================================== -->
+    <!-- TAB 2: CREMATORIO DE MASCOTAS — ETAPAS DINÁMICAS, CATEGORÍAS & OPT-OUT (STOPNOT) -->
+    <!-- ========================================== -->
+    <section id="tab-phases" class="tab-content hidden space-y-6">
+
+      <!-- BARRA SUPERIOR: MULTI-CREMATORIO (TENANTS COMPARTIENDO NÚMERO), ENDPOINT VINZER & CÓDIGO STOPNOT -->
+      <div class="bg-slate-800 rounded-2xl border border-emerald-500/30 p-6 shadow-xl space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-700 pb-4">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center text-xl">
+              <i class="fa-solid fa-paw"></i>
+            </div>
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-base font-bold text-white">Multi-Crematorio (Tenants en Mismo Número) & Endpoint Flujo Vinzer</h2>
+                <span class="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2.5 py-0.5 rounded-full font-semibold">
+                  3 Crematorios Activos • 1 Número Compartido
+                </span>
+              </div>
+              <p class="text-xs text-slate-400 mt-0.5">
+                Cada crematorio tiene su <strong class="text-sky-300">propio endpoint entregado por Vinzer</strong>, sus propias fases dinámicas, su nombre (<code class="text-amber-300">[nombre de empresa]</code>) y pie de baja (<code id="lbl-active-optout-code" class="text-rose-400 font-bold">STOPNOT</code>).
+              </p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="text-xs text-amber-300 font-bold">Crematorio / Tenant Activo:</label>
+            <select id="tenant-select" onchange="onChangeTenant(this.value)" class="bg-slate-900 border-2 border-amber-500/60 rounded-xl px-3.5 py-2 text-xs text-white font-bold focus:outline-none focus:border-amber-400">
+              <option value="san_roque">🐾 Crematorio San Roque (4 fases)</option>
+              <option value="huellas_eternas">🐾 Huellas Eternas Pet (6 fases)</option>
+              <option value="descanso_fiel">🐾 Crematorio Descanso Fiel (3 fases)</option>
+            </select>
+            <select id="category-select" onchange="onChangeCategory(this.value)" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none">
+              <option value="crematorio">Rubro: Crematorio</option>
+              <option value="colegio">Rubro: Colegio</option>
+            </select>
+            <button onclick="openStageModal()" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow transition flex items-center gap-1.5">
+              <i class="fa-solid fa-plus"></i> Nueva Etapa
+            </button>
+          </div>
+        </div>
+
+        <!-- CONSUMIDOR DEL ENDPOINT ÚNICO ENTREGADO POR VINZER PARA ESTE CREMATORIO -->
+        <div class="bg-slate-900/95 border border-sky-500/30 rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs font-bold text-sky-300 flex items-center gap-2">
+              <i class="fa-solid fa-cloud-arrow-down text-sky-400"></i>
+              <span>Endpoint Único de Flujo Operativo entregado por Vinzer para este Crematorio:</span>
+            </div>
+            <span class="text-[10px] font-mono text-slate-400">
+              Variables soportadas: <code class="text-amber-300">[nombre mascota]</code> <code class="text-amber-300">[nombre de empresa]</code> <code class="text-amber-300">[hora y fecha actual]</code> <code class="text-amber-300">[fase]</code> <code class="text-amber-300">{cliente}</code>
+            </span>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <input type="text" id="vinzer-endpoint-url" placeholder="https://api.vinzer.cl/v1/crematorios/san_roque/workflow" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-sky-300 font-mono focus:outline-none focus:border-sky-500">
+            <button type="button" onclick="syncWorkflowFromVinzerEndpoint()" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold px-4 py-2 rounded-xl shadow transition flex items-center justify-center gap-1.5 whitespace-nowrap">
+              <i class="fa-solid fa-rotate"></i> Consumir y Analizar Endpoint Vinzer
+            </button>
+            <button type="button" onclick="toggleVinzerJsonInspector()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-xs font-semibold px-3.5 py-2 rounded-xl transition flex items-center justify-center gap-1.5 whitespace-nowrap">
+              <i class="fa-solid fa-code text-amber-400"></i> Ver / Probar JSON
+            </button>
+          </div>
+
+          <!-- Inspector / Simulador de JSON entregado por Vinzer (Oculto por defecto) -->
+          <div id="vinzer-json-inspector" class="hidden pt-2 border-t border-slate-800 space-y-2">
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span>JSON del Flujo Operativo y Mensajes Predeterminados de este Crematorio (Formato Oficial Vinzer ➔ EvoAPI):</span>
+              <button type="button" onclick="applyCustomVinzerJson()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-3 py-1 rounded-lg transition">
+                <i class="fa-solid fa-check"></i> Analizar y Aplicar este JSON al Crematorio
+              </button>
+            </div>
+            <textarea id="vinzer-json-textarea" rows="8" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-[11px] text-emerald-300 font-mono focus:outline-none focus:border-emerald-500"></textarea>
+          </div>
+        </div>
+
+        <!-- Formulario de Configuración de la Categoría / Crematorio -->
+        <form id="form-category-config" onsubmit="saveCategoryConfig(event)" class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+          <div class="md:col-span-3">
+            <label class="block text-[11px] font-semibold text-slate-300 mb-1">
+              <i class="fa-solid fa-building text-amber-400"></i> Nombre del Crematorio (<code class="text-amber-300">{tenant_name}</code>)
+            </label>
+            <input type="text" id="cat-tenant-name" required placeholder="Ej: Crematorio Vinzer Pet" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
+          </div>
+
+          <div class="md:col-span-2">
+            <label class="block text-[11px] font-semibold text-rose-300 mb-1">
+              <i class="fa-solid fa-ban text-rose-400"></i> Código Dinámico de Baja
+            </label>
+            <input type="text" id="cat-optout-keyword" required placeholder="Ej: STOPNOT" oninput="this.value = this.value.toUpperCase(); updateFooterLivePreview()" class="w-full bg-slate-900 border border-rose-500/50 rounded-xl px-3 py-2 text-xs text-rose-300 font-mono font-bold uppercase focus:outline-none focus:border-rose-400">
+          </div>
+
+          <div class="md:col-span-5">
+            <label class="block text-[11px] font-semibold text-slate-300 mb-1">
+              <i class="fa-solid fa-shoe-prints text-sky-400"></i> Pie de Mensaje Automático (usa <code class="text-rose-300">{opt_out_keyword}</code>)
+            </label>
+            <input type="text" id="cat-optout-footer" required oninput="updateFooterLivePreview()" placeholder="_Si no quieres recibir más notificaciones escribe solamente '{opt_out_keyword}'_" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 font-mono focus:outline-none focus:border-sky-500">
+          </div>
+
+          <div class="md:col-span-2 flex flex-col gap-2">
+            <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+              <input type="checkbox" id="cat-enable-footer" checked onchange="updateFooterLivePreview()" class="accent-emerald-500">
+              <span>Inyectar Pie de Baja</span>
+            </label>
+            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2 px-3 rounded-xl shadow transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-floppy-disk"></i> Guardar Reglas
+            </button>
+          </div>
+        </form>
+
+        <!-- Vista Previa en Vivo del Pie de Baja -->
+        <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="text-[10px] uppercase font-bold tracking-wider bg-rose-500/20 text-rose-300 border border-rose-500/30 px-2 py-0.5 rounded">
+              Pie de Mensaje Activo
+            </span>
+            <span id="live-footer-preview" class="text-slate-300 font-mono italic">
+              _Si no quieres recibir más notificaciones escribe solamente 'STOPNOT'_
+            </span>
+          </div>
+          <span class="text-[11px] text-slate-400">
+            Si el cliente responde <code id="live-keyword-pill" class="text-rose-400 font-bold">STOPNOT</code>, EvoAPI bloquea todo envío hasta que el cliente escriba: <code class="text-emerald-400 font-bold">"Hola, Confirmo y acepto recibir notificaciones"</code>.
+          </span>
+        </div>
+      </div>
+
+      <!-- MODAL / FORMULARIO DESPLEGABLE PARA CREAR O EDITAR UNA ETAPA DINÁMICA DEL CREMATORIO -->
+      <div id="stage-editor-modal" class="hidden bg-slate-800 rounded-2xl border-2 border-amber-500/50 p-6 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+          <div>
+            <h3 id="stage-modal-title" class="text-sm font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-layer-group text-amber-400"></i> Configurar Etapa Dinámica del Crematorio
+            </h3>
+            <p class="text-xs text-slate-400">Personaliza las fases según el flujo real de cada crematorio (Recepción, Cámara, Horno, Ánfora, Entrega, etc.).</p>
+          </div>
+          <button type="button" onclick="closeStageModal()" class="text-slate-400 hover:text-white text-xs px-2 py-1">
+            <i class="fa-solid fa-xmark"></i> Cerrar
+          </button>
+        </div>
+
+        <form id="form-stage-editor" onsubmit="saveStageEditor(event)" class="space-y-4">
+          <input type="hidden" id="edit-stage-id" value="">
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">N° de Orden</label>
+              <input type="number" id="edit-stage-order" min="1" max="50" required value="1" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono">
+            </div>
+            <div class="md:col-span-2">
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Nombre de la Etapa (Visible en Panel y Seguimiento)</label>
+              <input type="text" id="edit-stage-name" required placeholder="Ej: Ingreso a Cámara de Cremación" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Código API (<code class="text-amber-400">stage_code</code>)</label>
+              <input type="text" id="edit-stage-code" placeholder="Ej: step_cremation" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-amber-300 font-mono">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+            <div class="md:col-span-2">
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Descripción Breve (Subtítulo)</label>
+              <input type="text" id="edit-stage-desc" placeholder="Ej: Proceso individual en curso con total solemnidad" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            </div>
+            <div class="pt-4">
+              <label class="flex items-center gap-2 text-xs text-emerald-300 font-semibold cursor-pointer bg-slate-900/90 p-2.5 rounded-xl border border-emerald-500/30">
+                <input type="checkbox" id="edit-stage-final" class="accent-emerald-500">
+                <span>¿Es la etapa final de entrega?</span>
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1 flex items-center justify-between">
+              <span>Plantilla de Mensaje para esta Etapa:</span>
+              <span class="text-[10px] text-amber-400 font-mono">Variables: {cliente} {mascota} {tenant_name} {codigo} {etapa}</span>
+            </label>
+            <textarea id="edit-stage-template" rows="3" required placeholder="Estimado/a {cliente}, le informamos con respeto que {mascota}..." class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-xs text-white font-mono"></textarea>
+          </div>
+
+          <div class="flex items-center justify-end gap-3 pt-2 border-t border-slate-700">
+            <button type="button" onclick="closeStageModal()" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs text-slate-200">
+              Cancelar
+            </button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white shadow-lg flex items-center gap-2">
+              <i class="fa-solid fa-floppy-disk"></i> Guardar Etapa Dinámica
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        
+        <!-- Columna Izquierda: Registrar Nuevo Servicio + Lista de Etapas Configuradas -->
+        <div class="lg:col-span-5 space-y-6">
+          <!-- Formulario: Registrar Cliente / Mascota -->
+          <div class="bg-slate-800 rounded-2xl border border-slate-700 p-6 shadow-lg space-y-4">
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-user-plus text-sky-400"></i> Nuevo Servicio Funerario / Orden
+            </h2>
+            <form id="form-create-client" onsubmit="createClient(event)" class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Nombre de la Familia / Tutor</label>
+                <input type="text" id="client_name" required placeholder="Ej: Carolina Morales" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Nombre de la Mascota</label>
+                <input type="text" id="pet_name" required placeholder="Ej: Toby" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">WhatsApp Destino</label>
+                <input type="text" id="client_phone" required placeholder="Ej: 56912345678" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500">
+              </div>
+              <button type="submit" class="w-full bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs py-2.5 rounded-xl transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-plus"></i> Registrar Orden en Crematorio
+              </button>
+            </form>
+          </div>
+
+          <!-- Catálogo de Etapas Dinámicas de este Crematorio (Editable) -->
+          <div class="bg-slate-800 rounded-2xl border border-slate-700 p-5 shadow-lg space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+                  <i class="fa-solid fa-list-ol text-amber-400"></i> Etapas Dinámicas Configuradas
+                </h3>
+                <p class="text-[11px] text-slate-400">Puedes agregar, editar o quitar fases según cada crematorio.</p>
+              </div>
+              <button onclick="openStageModal()" class="text-[11px] bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 px-2.5 py-1 rounded-lg font-semibold transition">
+                + Agregar Etapa
+              </button>
+            </div>
+            <div id="configured-stages-list" class="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+              <!-- Se llena dinámicamente con las etapas de la categoría -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Columna Derecha: Panel Operativo & Despachador Dinámico de Etapas -->
+        <div class="lg:col-span-7 bg-slate-800 rounded-2xl border border-slate-700 p-6 shadow-lg space-y-5">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-bold text-white flex items-center gap-2">
+                <i class="fa-solid fa-paper-plane text-amber-400"></i> Panel Operativo de Seguimiento (Etapas Dinámicas)
+              </h2>
+              <p class="text-xs text-slate-400">Selecciona una orden y despacha cualquiera de las etapas configuradas para este crematorio.</p>
+            </div>
+            <button onclick="loadClients()" class="text-xs text-slate-400 hover:text-white transition">
+              <i class="fa-solid fa-arrows-rotate"></i> Actualizar
+            </button>
+          </div>
+
+          <!-- Selector de Orden -->
+          <div class="space-y-1">
+            <label class="block text-xs font-semibold text-slate-400">Seleccionar Orden / Mascota:</label>
+            <select id="client-select" onchange="onSelectClient()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-amber-500">
+              <option value="">-- Sin órdenes registradas --</option>
+            </select>
+          </div>
+
+          <!-- Detalle del Cliente Seleccionado -->
+          <div id="active-client-panel" class="hidden space-y-4 border-t border-slate-700 pt-4">
+            
+            <!-- Banner con Estado de Bidireccionalidad + Estado de Opt-Out (STOPNOT) -->
+            <div class="bg-slate-900/90 rounded-xl p-4 border border-slate-700 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="text-sm font-bold text-white" id="disp-client-info">-</div>
+                <div class="text-xs text-slate-400 flex flex-wrap items-center gap-2 mt-0.5">
+                  <i class="fa-brands fa-whatsapp text-emerald-400"></i> <span id="disp-client-phone">-</span>
+                  <span>•</span>
+                  <span>Tracking: <code id="disp-tracking-code" class="text-amber-400 font-mono">-</code></span>
+                  <span>•</span>
+                  <span>Etapa: <strong id="disp-current-stage" class="text-sky-300">-</strong></span>
+                </div>
+              </div>
+              <div class="flex flex-col items-end gap-1.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <!-- Badge de Opt-Out (STOPNOT) -->
+                  <div id="disp-optout-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold border"></div>
+                  <!-- Badge de Bidireccionalidad -->
+                  <div id="disp-bidirectional-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold border"></div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button id="btn-toggle-optout" onclick="toggleClientOptOut()" class="text-[11px] px-2.5 py-1 rounded-lg border transition inline-flex items-center gap-1">
+                    <!-- Dinámico: Simular Baja STOPNOT o Reactivar -->
+                  </button>
+                  <a id="btn-wa-me" href="#" target="_blank" title="Enlace para que el cliente inicie el chat" class="text-[11px] bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/30 px-2.5 py-1 rounded-lg transition inline-flex items-center gap-1">
+                    <i class="fa-brands fa-whatsapp"></i> wa.me
+                  </a>
+                  <a id="btn-open-tracking" href="#" target="_blank" class="text-[11px] bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-600/50 px-2.5 py-1 rounded-lg transition inline-flex items-center gap-1">
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i> Ver Seguimiento
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <!-- Botones Dinámicos de Etapas del Crematorio -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-slate-300">Haz clic en una etapa para cargar su plantilla o enviarla por WhatsApp:</span>
+                <span id="stages-count-badge" class="text-[10px] font-mono text-amber-400"></span>
+              </div>
+              <div id="dynamic-stages-buttons" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <!-- Se renderizan dinámicamente las N etapas de la categoría activa -->
+              </div>
+            </div>
+
+            <!-- Vista Previa Editable del Mensaje + Pie STOPNOT -->
+            <div class="space-y-2 bg-slate-900/60 p-4 rounded-xl border border-slate-700/80">
+              <div class="flex items-center justify-between">
+                <label class="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                  <i class="fa-solid fa-envelope-open-text text-amber-400"></i>
+                  <span>Mensaje a Enviar (Etapa seleccionada: <strong id="lbl-selected-stage-name" class="text-amber-300">-</strong>):</span>
+                </label>
+                <span class="text-[10px] text-slate-400 font-mono">El pie con el código <strong id="lbl-preview-kw" class="text-rose-400">STOPNOT</strong> se adjunta al enviar</span>
+              </div>
+              <textarea id="custom-message" rows="4" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-amber-500 font-mono"></textarea>
+              <div class="flex items-center justify-between pt-1">
+                <span class="text-[11px] text-slate-400">Puedes ajustar el texto puntual antes de confirmar el envío.</span>
+                <button onclick="dispatchSelectedStage()" id="btn-dispatch-selected-stage" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-5 py-2.5 rounded-xl shadow-lg transition flex items-center gap-2">
+                  <i class="fa-solid fa-paper-plane"></i> Enviar Notificación de Etapa Ahora
+                </button>
+              </div>
+            </div>
+
+            <!-- Reseña Google -->
+            <div class="p-4 rounded-xl border border-purple-500/30 bg-purple-950/20 flex items-center justify-between gap-3">
+              <div>
+                <h3 class="text-xs font-bold text-purple-300 flex items-center gap-1.5">
+                  <i class="fa-solid fa-star text-amber-400"></i> Solicitud de Reseña / Valoración Final
+                </h3>
+                <p class="text-[11px] text-purple-200/70">Link rastreado <code>/r/{token}</code> con filtro de bots.</p>
+              </div>
+              <button onclick="triggerReview()" class="bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold px-4 py-2 rounded-xl transition flex items-center gap-1.5 shrink-0">
+                <i class="fa-solid fa-paper-plane"></i> Enviar Reseña
+              </button>
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </section>
+
+    
+
+    <!-- ========================================== -->
+    <!-- TAB 3: LABORATORIO MULTIMEDIA -->
+    <!-- ========================================== -->
+    <section id="tab-media" class="tab-content hidden space-y-6">
+
+      <div class="bg-slate-800 rounded-2xl border border-slate-700 p-5 shadow flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-photo-film text-purple-400"></i> Catálogo Multimedia de Evolution API
+          </h2>
+          <p class="text-xs text-slate-400">Cada tarjeta te permite elegir <strong class="text-emerald-400">desde qué sesión/número de WhatsApp</strong> saldrá el mensaje y <strong class="text-sky-400">a qué número destino</strong> se enviará.</p>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <span class="text-slate-400">Rellenar todos los destinos con:</span>
+          <input type="text" id="global-media-phone" placeholder="Ej: 56912345678" oninput="applyGlobalMediaPhone(this.value)" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-purple-500 w-40">
+        </div>
+      </div>
+
+      <!-- Grid de Formatos Multimedia -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+
+        <!-- Formato 1: AUDIO NATIVO (PTT) -->
+        <div class="bg-slate-800 rounded-2xl border border-slate-700 p-5 shadow space-y-3.5 flex flex-col justify-between">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="w-9 h-9 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center text-lg border border-sky-500/30">
+                <i class="fa-solid fa-microphone"></i>
+              </div>
+              <span class="text-[10px] bg-sky-500/10 text-sky-300 border border-sky-500/30 px-2 py-0.5 rounded-full font-mono">PTT Nativo</span>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-white">1. Nota de Voz Nativa</h3>
+              <p class="text-xs text-slate-400 mt-1">
+                Se envía como nota de voz grabada al instante con ondas de audio y micrófono azul (simula *"Grabando audio..."* durante 3.5s).
+              </p>
+            </div>
+            <div class="space-y-2 pt-2 border-t border-slate-700/70">
+              <div>
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-emerald-400 mb-1">
+                  <i class="fa-brands fa-whatsapp"></i> Enviar DESDE (Sesión / Número Origen):
+                </label>
+                <select id="media-from-audio" class="media-from-select w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white font-mono focus:outline-none focus:border-sky-500"></select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-sky-400 mb-1">
+                  <i class="fa-solid fa-phone"></i> Enviar HACIA (Número Destino):
+                </label>
+                <input type="text" id="media-to-audio" placeholder="Ej: 56912345678" class="media-to-input w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-sky-500">
+              </div>
+            </div>
+          </div>
+          <div class="pt-2">
+            <button onclick="sendSampleAudio()" class="w-full bg-sky-600 hover:bg-sky-500 text-white font-medium text-xs py-2.5 rounded-xl transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-paper-plane"></i> Enviar Nota de Voz
+            </button>
+          </div>
+        </div>
+
+        <!-- Formato 2: IMAGEN CON CAPTION -->
+        <div class="bg-slate-800 rounded-2xl border border-slate-700 p-5 shadow space-y-3.5 flex flex-col justify-between">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-lg border border-amber-500/30">
+                <i class="fa-solid fa-image"></i>
+              </div>
+              <span class="text-[10px] bg-amber-500/10 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-full font-mono">JPEG / Caption</span>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-white">2. Imagen de Homenaje</h3>
+              <p class="text-xs text-slate-400 mt-1">
+                Envía una tarjeta conmemorativa o fotografía del altar con pie de foto enriquecido y Spintax variado.
+              </p>
+            </div>
+            <div class="space-y-2 pt-2 border-t border-slate-700/70">
+              <div>
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-emerald-400 mb-1">
+                  <i class="fa-brands fa-whatsapp"></i> Enviar DESDE (Sesión / Número Origen):
+                </label>
+                <select id="media-from-image" class="media-from-select w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white font-mono focus:outline-none focus:border-amber-500"></select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-amber-400 mb-1">
+                  <i class="fa-solid fa-phone"></i> Enviar HACIA (Número Destino):
+                </label>
+                <input type="text" id="media-to-image" placeholder="Ej: 56912345678" class="media-to-input w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-amber-500">
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Caption (Soporta Spintax):</label>
+                <input type="text" id="media-caption-image" value="{Homenaje en memoria|Un hermoso recuerdo|Tarjeta conmemorativa} 🕊️" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500">
+              </div>
+            </div>
+          </div>
+          <div class="pt-2">
+            <button onclick="sendSampleImage()" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-medium text-xs py-2.5 rounded-xl transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-paper-plane"></i> Enviar Imagen con Caption
+            </button>
+          </div>
+        </div>
+
+        <!-- Formato 3: VIDEO CON CAPTION -->
+        <div class="bg-slate-800 rounded-2xl border border-slate-700 p-5 shadow space-y-3.5 flex flex-col justify-between">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="w-9 h-9 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center text-lg border border-rose-500/30">
+                <i class="fa-solid fa-video"></i>
+              </div>
+              <span class="text-[10px] bg-rose-500/10 text-rose-300 border border-rose-500/30 px-2 py-0.5 rounded-full font-mono">MP4 Web</span>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-white">3. Video de Cápsula</h3>
+              <p class="text-xs text-slate-400 mt-1">
+                Envía un clip de video MP4 optimizado para reproducir directo en WhatsApp con pie de foto descriptivo.
+              </p>
+            </div>
+            <div class="space-y-2 pt-2 border-t border-slate-700/70">
+              <div>
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-emerald-400 mb-1">
+                  <i class="fa-brands fa-whatsapp"></i> Enviar DESDE (Sesión / Número Origen):
+                </label>
+                <select id="media-from-video" class="media-from-select w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white font-mono focus:outline-none focus:border-rose-500"></select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-rose-400 mb-1">
+                  <i class="fa-solid fa-phone"></i> Enviar HACIA (Número Destino):
+                </label>
+                <input type="text" id="media-to-video" placeholder="Ej: 56912345678" class="media-to-input w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-rose-500">
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Caption (Soporta Spintax):</label>
+                <input type="text" id="media-caption-video" value="{Registro de homenaje|Cápsula audiovisual de despedida} ✨" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-rose-500">
+              </div>
+            </div>
+          </div>
+          <div class="pt-2">
+            <button onclick="sendSampleVideo()" class="w-full bg-rose-600 hover:bg-rose-500 text-white font-medium text-xs py-2.5 rounded-xl transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-paper-plane"></i> Enviar Video con Caption
+            </button>
+          </div>
+        </div>
+
+        <!-- Formato 4: DOCUMENTO PDF -->
+        <div class="bg-slate-800 rounded-2xl border border-slate-700 p-5 shadow space-y-3.5 flex flex-col justify-between">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="w-9 h-9 rounded-xl bg-red-500/20 text-red-400 flex items-center justify-center text-lg border border-red-500/30">
+                <i class="fa-solid fa-file-pdf"></i>
+              </div>
+              <span class="text-[10px] bg-red-500/10 text-red-300 border border-red-500/30 px-2 py-0.5 rounded-full font-mono">PDF Doc</span>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-white">4. Certificado Oficial PDF</h3>
+              <p class="text-xs text-slate-400 mt-1">
+                Envía el Certificado de Cremación como documento adjunto descargable con nombre personalizado.
+              </p>
+            </div>
+            <div class="space-y-2 pt-2 border-t border-slate-700/70">
+              <div>
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-emerald-400 mb-1">
+                  <i class="fa-brands fa-whatsapp"></i> Enviar DESDE (Sesión / Número Origen):
+                </label>
+                <select id="media-from-pdf" class="media-from-select w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white font-mono focus:outline-none focus:border-red-500"></select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-red-400 mb-1">
+                  <i class="fa-solid fa-phone"></i> Enviar HACIA (Número Destino):
+                </label>
+                <input type="text" id="media-to-pdf" placeholder="Ej: 56912345678" class="media-to-input w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-red-500">
+              </div>
+            </div>
+          </div>
+          <div class="pt-2">
+            <button onclick="sendSamplePDF()" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-medium text-xs py-2.5 rounded-xl transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-paper-plane"></i> Enviar Certificado PDF
+            </button>
+          </div>
+        </div>
+
+        <!-- Formato 5: TARJETA DE CONTACTO VCARD -->
+        <div class="bg-slate-800 rounded-2xl border border-slate-700 p-5 shadow space-y-3.5 flex flex-col justify-between">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-lg border border-emerald-500/30">
+                <i class="fa-solid fa-address-card"></i>
+              </div>
+              <span class="text-[10px] bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full font-mono">vCard 1-Tap</span>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-white">5. Ficha de Contacto</h3>
+              <p class="text-xs text-slate-400 mt-1">
+                Envía el contacto oficial para que el tutor lo guarde en su agenda con 1 solo toque (crucial para bidireccionalidad).
+              </p>
+            </div>
+            <div class="space-y-2 pt-2 border-t border-slate-700/70">
+              <div>
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-emerald-400 mb-1">
+                  <i class="fa-brands fa-whatsapp"></i> Enviar DESDE (Sesión / Número Origen):
+                </label>
+                <select id="media-from-contact" class="media-from-select w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"></select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-emerald-300 mb-1">
+                  <i class="fa-solid fa-phone"></i> Enviar HACIA (Número Destino):
+                </label>
+                <input type="text" id="media-to-contact" placeholder="Ej: 56912345678" class="media-to-input w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500">
+              </div>
+            </div>
+          </div>
+          <div class="pt-2">
+            <button onclick="sendSampleContact()" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-medium text-xs py-2.5 rounded-xl transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-paper-plane"></i> Enviar Contacto vCard
+            </button>
+          </div>
+        </div>
+
+        <!-- Formato 6: ENCUESTA NATIVA (POLL) -->
+        <div class="bg-slate-800 rounded-2xl border border-slate-700 p-5 shadow space-y-3.5 flex flex-col justify-between">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="w-9 h-9 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-lg border border-indigo-500/30">
+                <i class="fa-solid fa-square-poll-vertical"></i>
+              </div>
+              <span class="text-[10px] bg-indigo-500/10 text-indigo-300 border border-indigo-500/30 px-2 py-0.5 rounded-full font-mono">Poll Nativo</span>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-white">6. Encuesta Interactiva</h3>
+              <p class="text-xs text-slate-400 mt-1">
+                Envía una encuesta con opciones clickeables dentro del chat para medir la satisfacción del servicio.
+              </p>
+            </div>
+            <div class="space-y-2 pt-2 border-t border-slate-700/70">
+              <div>
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-emerald-400 mb-1">
+                  <i class="fa-brands fa-whatsapp"></i> Enviar DESDE (Sesión / Número Origen):
+                </label>
+                <select id="media-from-poll" class="media-from-select w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"></select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-indigo-300 mb-1">
+                  <i class="fa-solid fa-phone"></i> Enviar HACIA (Número Destino):
+                </label>
+                <input type="text" id="media-to-poll" placeholder="Ej: 56912345678" class="media-to-input w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-indigo-500">
+              </div>
+            </div>
+          </div>
+          <div class="pt-2">
+            <button onclick="sendSamplePoll()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs py-2.5 rounded-xl transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-paper-plane"></i> Enviar Encuesta
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+    </section>
+
+    
+
+    <!-- ========================================== -->
+    <!-- TAB 4: GESTOR DE GRUPOS -->
+    <!-- ========================================== -->
+    <section id="tab-groups" class="tab-content hidden space-y-6">
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        
+        <!-- Crear Grupo -->
+        <div class="lg:col-span-5 bg-slate-800 rounded-2xl border border-slate-700 p-6 shadow-lg space-y-4">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-user-group text-sky-400"></i> Crear Grupo de WhatsApp
+          </h2>
+          <p class="text-xs text-slate-400">
+            Crea un grupo para acompañamiento familiar o coordinación operativa. Genera automáticamente el link de invitación seguro.
+          </p>
+          <form id="form-create-group" onsubmit="createGroup(event)" class="space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Nombre del Grupo</label>
+              <input type="text" id="group_subject" required placeholder="Ej: Acompañamiento - Familia Luque" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Descripción</label>
+              <input type="text" id="group_desc" placeholder="Ej: Canal oficial de seguimiento y homenajes" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Participantes Iniciales (Separados por coma)</label>
+              <input type="text" id="group_participants" required placeholder="Ej: 56912345678" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500">
+            </div>
+            <button type="submit" class="w-full bg-sky-600 hover:bg-sky-500 text-white font-medium text-xs py-2.5 rounded-xl transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-plus"></i> Crear Grupo en WhatsApp
+            </button>
+          </form>
+        </div>
+
+        <!-- Lista de Grupos Creados & Alertas -->
+        <div class="lg:col-span-7 bg-slate-800 rounded-2xl border border-slate-700 p-6 shadow-lg space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-users-rectangle text-amber-400"></i> Grupos Registrados
+            </h2>
+            <button onclick="loadGroups()" class="text-xs text-slate-400 hover:text-white transition">
+              <i class="fa-solid fa-arrows-rotate"></i> Actualizar
+            </button>
+          </div>
+
+          <div id="groups-container" class="space-y-3 max-h-[400px] overflow-y-auto pr-1">
+            <div class="text-xs text-slate-500 text-center py-8">Cargando grupos...</div>
+          </div>
+
+          <!-- Enviar Alerta a Grupo -->
+          <div class="pt-4 border-t border-slate-700 space-y-2">
+            <label class="block text-xs font-semibold text-slate-300">Enviar Alerta al Grupo Seleccionado:</label>
+            <div class="flex gap-2">
+              <input type="text" id="group-alert-msg" placeholder="Ej: Aviso: El procedimiento comenzará en 10 minutos." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
+              <button onclick="sendGroupAlert()" class="bg-amber-600 hover:bg-amber-500 text-white font-medium text-xs px-4 py-2 rounded-xl transition">
+                Enviar Alerta
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+    </section>
+
+    
+
+    <!-- ========================================== -->
+    <!-- TAB 5: CHAT INTERACTIVO EN VIVO (SIMULADOR) -->
+    <!-- ========================================== -->
+    <section id="tab-chat" class="tab-content hidden space-y-4">
+      <div class="bg-slate-800 rounded-2xl border border-slate-700 shadow-xl overflow-hidden flex flex-col md:flex-row h-[700px]">
+        
+        <!-- ========================================== -->
+        <!-- PANEL IZQUIERDO: LISTA DE CONVERSACIONES -->
+        <!-- ========================================== -->
+        <div class="w-full md:w-80 lg:w-96 border-b md:border-b-0 md:border-r border-slate-700/80 bg-slate-900/90 flex flex-col flex-shrink-0">
+          
+          <!-- Encabezado de la Lista de Chats -->
+          <div class="p-4 border-b border-slate-700/80 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-comments text-emerald-400"></i>
+                <h3 class="text-xs font-bold text-white uppercase tracking-wider">Conversaciones</h3>
+              </div>
+              <button onclick="loadChatsList()" title="Actualizar lista de chats" class="text-slate-400 hover:text-white text-xs transition">
+                <i class="fa-solid fa-arrows-rotate"></i>
+              </button>
+            </div>
+            
+            <!-- Barra de Búsqueda -->
+            <div class="relative">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-500 text-xs"></i>
+              <input type="text" id="chat-search-input" oninput="filterChatsList()" placeholder="Buscar tutor, mascota o fono..." class="w-full bg-slate-800 border border-slate-700 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 placeholder-slate-500">
+            </div>
+          </div>
+
+          <!-- Contenedor Scrollable de Chats -->
+          <div id="chat-threads-container" class="flex-1 overflow-y-auto divide-y divide-slate-800/60">
+            <div class="text-center text-xs text-slate-500 py-12">
+              <i class="fa-solid fa-spinner fa-spin text-lg mb-2 block"></i>
+              Cargando conversaciones...
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ========================================== -->
+        <!-- PANEL DERECHO: CONVERSACIÓN SELECCIONADA -->
+        <!-- ========================================== -->
+        <div class="flex-1 flex flex-col min-w-0 bg-slate-950/70">
+          
+          <!-- Header del Chat Activo -->
+          <div class="bg-slate-900/95 px-5 py-3.5 border-b border-slate-700/80 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3 min-w-0">
+              <div id="chat-header-avatar" class="w-10 h-10 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-base border border-amber-500/30 flex-shrink-0">
+                <i class="fa-solid fa-paw"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <h3 class="text-sm font-bold text-white truncate" id="chat-header-title">Selecciona una conversación</h3>
+                  <span id="chat-header-badge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-semibold border flex-shrink-0"></span>
+                </div>
+                <p class="text-xs text-slate-400 font-mono truncate" id="chat-header-subtitle">Haz clic en un chat del panel izquierdo para ver los mensajes</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 flex-shrink-0">
+              <button onclick="refreshCurrentChat()" title="Actualizar conversación" class="text-slate-400 hover:text-white text-xs bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700 transition flex items-center gap-1.5">
+                <i class="fa-solid fa-arrows-rotate"></i> <span class="hidden sm:inline">Actualizar Chat</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Cuerpo del Hilo de Mensajes (Estilo WhatsApp) -->
+          <div id="chat-messages-container" class="flex-1 p-5 overflow-y-auto space-y-3">
+            <div class="text-center text-xs text-slate-500 py-20">
+              <i class="fa-regular fa-comments text-4xl mb-3 text-slate-600 block"></i>
+              Selecciona una conversación en el panel izquierdo para ver el historial.
+            </div>
+          </div>
+
+          <!-- Input de Respuesta Directa -->
+          <div class="bg-slate-900/95 p-3.5 border-t border-slate-700 flex items-center gap-3">
+            <input type="text" id="chat-input-message" onkeydown="handleChatKeyDown(event)" placeholder="Escribe un mensaje para responder al cliente..." class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500 disabled:opacity-50" disabled>
+            <button id="chat-btn-send" onclick="sendDirectChat()" class="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-xs px-5 py-2.5 rounded-xl transition flex items-center gap-2" disabled>
+              <span>Enviar</span>
+              <i class="fa-solid fa-paper-plane text-xs"></i>
+            </button>
+          </div>
+
+        </div>
+
+      </div>
+    </section>
+
+    
+
+    <!-- ========================================== -->
+    <!-- TAB 6: BITÁCORA FORENSE ANTI-BLOQUEO -->
+    <!-- ========================================== -->
+    <section id="tab-logs" class="tab-content hidden space-y-4">
+
+      <div class="bg-slate-800 rounded-2xl border border-slate-700 p-6 shadow-lg space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-clock-rotate-left text-teal-400"></i> Bitácora Forense de Envíos & Reseñas
+            </h2>
+            <p class="text-xs text-slate-400">Auditoría en tiempo real con delays aplicados, Spintax resuelto y clics registrados.</p>
+          </div>
+          <button onclick="loadLogs()" class="text-xs text-slate-400 hover:text-white transition">
+            <i class="fa-solid fa-arrows-rotate"></i> Actualizar
+          </button>
+        </div>
+
+        <div id="logs-container" class="space-y-3 max-h-[600px] overflow-y-auto pr-1">
+          <div class="text-xs text-slate-500 text-center py-8">Cargando bitácora...</div>
+        </div>
+      </div>
+
+    </section>
+
+    
+
+  
+<!-- ========================================== -->
+    <!-- TAB 7: PLATAFORMAS B2B, CATEGORÍAS & API KEYS (DB) -->
+    <!-- ========================================== -->
+    <section id="tab-clients" class="tab-content hidden space-y-6">
+
+      <!-- Barra Superior -->
+      <div class="bg-slate-800 rounded-2xl border border-slate-700 p-6 shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-key text-yellow-400"></i> Plataformas, Categorías & API Keys B2B
+          </h2>
+          <p class="text-xs text-slate-400 mt-1">
+            Gestión segura de credenciales en Base de Datos. Cada socio cuenta con su categoría (Crematorios, etc.), canal WhatsApp y llaves criptográficas sin tocar archivos .env.
+          </p>
+        </div>
+        <div class="flex items-center gap-3">
+          <button onclick="loadApiClients()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-2 transition">
+            <i class="fa-solid fa-arrows-rotate"></i> Refrescar
+          </button>
+          <button onclick="openCreateClientModal()" class="bg-yellow-500 hover:bg-yellow-400 text-slate-900 font-semibold text-xs px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2 transition">
+            <i class="fa-solid fa-plus"></i> Nueva Plataforma B2B
+          </button>
+        </div>
+      </div>
+
+      <!-- Resumen de Métricas -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="bg-slate-800/80 rounded-2xl border border-slate-700 p-4">
+          <p class="text-[11px] text-slate-400">Total Plataformas</p>
+          <p id="stat-total-clients" class="text-xl font-bold text-white mt-1">-</p>
+        </div>
+        <div class="bg-slate-800/80 rounded-2xl border border-slate-700 p-4">
+          <p class="text-[11px] text-slate-400">Plataformas Activas</p>
+          <p id="stat-active-clients" class="text-xl font-bold text-emerald-400 mt-1">-</p>
+        </div>
+        <div class="bg-slate-800/80 rounded-2xl border border-slate-700 p-4">
+          <p class="text-[11px] text-slate-400">Categorías Activas</p>
+          <p id="stat-categories-clients" class="text-xl font-bold text-sky-400 mt-1">-</p>
+        </div>
+        <div class="bg-slate-800/80 rounded-2xl border border-slate-700 p-4">
+          <p class="text-[11px] text-slate-400">Almacenamiento</p>
+          <p class="text-xs font-semibold text-amber-400 mt-1.5 flex items-center gap-1.5">
+            <i class="fa-solid fa-database"></i> Base de Datos (PostgreSQL / SQLite)
+          </p>
+        </div>
+      </div>
+
+      <!-- Lista de Plataformas / Cards -->
+      <div id="api-clients-list" class="space-y-4">
+        <div class="text-center py-10 text-xs text-slate-500">Cargando credenciales de plataformas...</div>
+      </div>
+
+    </section>
+
+    <!-- MODAL: CREAR NUEVA PLATAFORMA B2B -->
+    <div id="modal-create-client" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+      <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5">
+        <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-plus-circle text-yellow-400"></i> Registrar Plataforma / Socio B2B
+          </h3>
+          <button onclick="closeCreateClientModal()" class="text-slate-400 hover:text-white transition">
+            <i class="fa-solid fa-xmark text-lg"></i>
+          </button>
+        </div>
+
+        <form id="form-create-client" onsubmit="submitCreateClient(event)" class="space-y-4 text-xs">
+          <div>
+            <label class="block text-slate-300 font-medium mb-1">Nombre de la Plataforma / Software:</label>
+            <input type="text" id="new-client-name" required placeholder="Ej: Vinzer SaaS, Red Veterinaria Sur" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-yellow-500">
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-slate-300 font-medium mb-1">Categoría de Negocio:</label>
+              <select id="new-client-category" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-yellow-500">
+                <option value="crematorios">Crematorios de Mascotas</option>
+                <option value="veterinarias">Clínicas Veterinarias</option>
+                <option value="colegios">Colegios / Instituciones</option>
+                <option value="ecommerce">E-Commerce / Delivery</option>
+                <option value="general">General / Corporativo</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-slate-300 font-medium mb-1">Canal / Instancia Asignada:</label>
+              <input type="text" id="new-client-channel" value="vinzer_pro_shared" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-yellow-500">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-slate-300 font-medium mb-1">Número de WhatsApp Asignado:</label>
+              <input type="text" id="new-client-phone" value="" placeholder="+569..." class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-yellow-500">
+            </div>
+            <div>
+              <label class="block text-slate-300 font-medium mb-1">Webhook URL de Destino (Opcional):</label>
+              <input type="url" id="new-client-webhook" placeholder="http://localhost:8000/api/public/webhooks/evoapi" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-yellow-500">
+            </div>
+          </div>
+
+          <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700/60 text-[11px] text-slate-400 space-y-1">
+            <p><i class="fa-solid fa-shield-halved text-yellow-400"></i> <strong>Generación Criptográfica Automática:</strong></p>
+            <p>Al guardar, EvoAPI creará su <code class="text-yellow-300">api_key</code>, <code class="text-yellow-300">admin_key</code> y <code class="text-yellow-300">webhook_secret</code> y las guardará en Base de Datos de inmediato.</p>
+          </div>
+
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeCreateClientModal()" class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-4 py-2 rounded-xl transition">
+              Cancelar
+            </button>
+            <button type="submit" class="bg-yellow-500 hover:bg-yellow-400 text-slate-900 font-semibold px-4 py-2 rounded-xl shadow-lg transition">
+              Guardar y Generar Llaves
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    let clientsData = [];
+    let selectedClient = null;
+    let selectedGroupJid = null;
+    let pollInterval = null;
+    let isFetchingQR = false;
+
+    // --- Tab Navigation ---
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('bg-slate-700', 'text-white');
+        btn.classList.add('text-slate-400');
+      });
+
+      const activeSection = document.getElementById(tabId);
+      const activeNav = document.getElementById(`nav-${tabId}`);
+      if (activeSection) activeSection.classList.remove('hidden');
+      if (activeNav) {
+        activeNav.classList.add('bg-slate-700', 'text-white');
+        activeNav.classList.remove('text-slate-400');
+      }
+
+      if (tabId === 'tab-chat') {
+        loadChatsList(true);
+      }
+      if (tabId === 'tab-clients') {
+        loadApiClients();
+      }
+    }
+
+    // --- Gestor de Plataformas, Categorías & API Keys B2B (Base de Datos) ---
+    async function loadApiClients() {
+      const container = document.getElementById('api-clients-list');
+      if (!container) return;
+      try {
+        const res = await fetch('/api/ui/clients');
+        const clients = await res.json();
+        
+        document.getElementById('stat-total-clients').textContent = clients.length;
+        document.getElementById('stat-active-clients').textContent = clients.filter(c => c.status === 'active').length;
+        const cats = new Set(clients.map(c => c.category));
+        document.getElementById('stat-categories-clients').textContent = cats.size;
+
+        if (clients.length === 0) {
+          container.innerHTML = '<div class="text-center py-10 text-xs text-slate-500">No hay plataformas registradas. Haz clic en "Nueva Plataforma B2B".</div>';
+          return;
+        }
+
+        container.innerHTML = clients.map(c => {
+          const isActive = c.status === 'active';
+          const statusBadge = isActive
+            ? '<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-1 rounded-lg text-[10px] font-semibold"><i class="fa-solid fa-circle text-[8px] mr-1"></i> ACTIVO</span>'
+            : '<span class="bg-rose-500/10 text-rose-400 border border-rose-500/20 px-2.5 py-1 rounded-lg text-[10px] font-semibold"><i class="fa-solid fa-ban text-[8px] mr-1"></i> ' + (c.status.toUpperCase()) + '</span>';
+
+          return `
+            <div class="bg-slate-800 rounded-2xl border border-slate-700 p-5 shadow-lg space-y-4">
+              <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-700/60 pb-3">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center text-yellow-400 text-lg">
+                    <i class="fa-solid fa-building"></i>
+                  </div>
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <h3 class="text-sm font-bold text-white">${c.name}</h3>
+                      <span class="text-[10px] bg-slate-700 text-slate-300 px-2 py-0.5 rounded-md font-mono">${c.client_code}</span>
+                      ${statusBadge}
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-0.5">
+                      Categoría: <span class="text-sky-300 font-medium capitalize">${c.category}</span> • Canal: <span class="font-mono text-slate-300">${c.assigned_channel}</span> (${c.assigned_number || 'Sin número'})
+                    </p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button onclick="copyFullClientConfig('${c.client_code}')" class="bg-slate-700 hover:bg-slate-600 text-white text-[11px] px-3 py-1.5 rounded-xl transition flex items-center gap-1.5">
+                    <i class="fa-regular fa-clipboard text-yellow-400"></i> Copiar Ficha para el Socio
+                  </button>
+                  <button onclick="toggleClientStatus('${c.client_code}', '${c.status}')" class="${isActive ? 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30' : 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30'} text-[11px] px-3 py-1.5 rounded-xl transition">
+                    ${isActive ? '<i class="fa-solid fa-pause"></i> Suspender' : '<i class="fa-solid fa-play"></i> Reactivar'}
+                  </button>
+                </div>
+              </div>
+
+              <!-- Credenciales en Base de Datos -->
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                <!-- API Key -->
+                <div class="bg-slate-900/80 rounded-xl p-3 border border-slate-700/80 space-y-1">
+                  <div class="flex items-center justify-between text-[11px] text-slate-400">
+                    <span><i class="fa-solid fa-key text-yellow-400 mr-1"></i> API Key (Uso Diario)</span>
+                    <button onclick="copyToClipboard('${c.api_key}', this)" class="text-slate-400 hover:text-white transition">
+                      <i class="fa-regular fa-copy"></i>
+                    </button>
+                  </div>
+                  <div class="font-mono text-[11px] text-yellow-200 truncate select-all" title="${c.api_key}">
+                    ${c.api_key}
+                  </div>
+                </div>
+
+                <!-- Admin Key -->
+                <div class="bg-slate-900/80 rounded-xl p-3 border border-slate-700/80 space-y-1">
+                  <div class="flex items-center justify-between text-[11px] text-slate-400">
+                    <span><i class="fa-solid fa-lock text-emerald-400 mr-1"></i> Admin Key (SuperAdmin)</span>
+                    <button onclick="copyToClipboard('${c.admin_key}', this)" class="text-slate-400 hover:text-white transition">
+                      <i class="fa-regular fa-copy"></i>
+                    </button>
+                  </div>
+                  <div class="font-mono text-[11px] text-emerald-200 truncate select-all" title="${c.admin_key}">
+                    ${c.admin_key}
+                  </div>
+                </div>
+
+                <!-- Webhook Secret -->
+                <div class="bg-slate-900/80 rounded-xl p-3 border border-slate-700/80 space-y-1">
+                  <div class="flex items-center justify-between text-[11px] text-slate-400">
+                    <span><i class="fa-solid fa-signature text-purple-400 mr-1"></i> Webhook Secret (HMAC)</span>
+                    <button onclick="copyToClipboard('${c.webhook_secret || ''}', this)" class="text-slate-400 hover:text-white transition">
+                      <i class="fa-regular fa-copy"></i>
+                    </button>
+                  </div>
+                  <div class="font-mono text-[11px] text-purple-200 truncate select-all" title="${c.webhook_secret || 'No configurado'}">
+                    ${c.webhook_secret || 'No configurado'}
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-slate-400 pt-1">
+                <div class="truncate">
+                  <i class="fa-solid fa-satellite-dish text-sky-400 mr-1"></i> Webhook Target:
+                  <code class="text-slate-300 font-mono">${c.webhook_url || 'Usa webhook global de plataforma'}</code>
+                </div>
+                <div class="flex items-center gap-3">
+                  <button onclick="regenerateClientKeysPrompt('${c.client_code}')" class="text-xs text-amber-400 hover:text-amber-300 underline">
+                    <i class="fa-solid fa-rotate mr-1"></i> Regenerar Llaves
+                  </button>
+                  <span class="text-slate-600">|</span>
+                  <span>Alta: ${c.created_at ? c.created_at.substring(0, 16) : '-'}</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (e) {
+        console.error('Error cargando clientes API:', e);
+        container.innerHTML = '<div class="text-center py-6 text-xs text-rose-400">Error al cargar plataformas desde Base de Datos.</div>';
+      }
+    }
+
+    function openCreateClientModal() {
+      document.getElementById('modal-create-client').classList.remove('hidden');
+    }
+
+    function closeCreateClientModal() {
+      document.getElementById('modal-create-client').classList.add('hidden');
+    }
+
+    async function submitCreateClient(e) {
+      e.preventDefault();
+      const payload = {
+        name: document.getElementById('new-client-name').value.trim(),
+        category: document.getElementById('new-client-category').value.trim(),
+        assigned_channel: document.getElementById('new-client-channel').value.trim(),
+        assigned_number: document.getElementById('new-client-phone').value.trim(),
+        webhook_url: document.getElementById('new-client-webhook').value.trim() || null
+      };
+
+      try {
+        const res = await fetch('/api/ui/clients', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.success) {
+          closeCreateClientModal();
+          document.getElementById('form-create-client').reset();
+          loadApiClients();
+        } else {
+          alert('Error al crear plataforma: ' + JSON.stringify(data));
+        }
+      } catch (err) {
+        alert('Error de conexión: ' + err.message);
+      }
+    }
+
+    async function toggleClientStatus(clientCode, currentStatus) {
+      const newStatus = currentStatus === 'active' ? 'suspended' : 'active';
+      if (!confirm(`¿Deseas cambiar el estado de la plataforma ${clientCode} a ${newStatus.toUpperCase()}?`)) return;
+      try {
+        const res = await fetch(`/api/ui/clients/${clientCode}/status`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: newStatus })
+        });
+        if (res.ok) {
+          loadApiClients();
+        } else {
+          alert('Error al actualizar estado.');
+        }
+      } catch (err) {
+        alert('Error: ' + err.message);
+      }
+    }
+
+    async function regenerateClientKeysPrompt(clientCode) {
+      if (!confirm(`ADVERTENCIA: ¿Estás seguro de regenerar la API Key para ${clientCode}? La clave anterior dejará de funcionar inmediatamente.`)) return;
+      try {
+        const res = await fetch(`/api/ui/clients/${clientCode}/regenerate-keys`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ regenerate_api: true, regenerate_admin: false, regenerate_webhook: false })
+        });
+        const data = await res.json();
+        if (data.success) {
+          alert(`Nueva API Key generada con éxito:\n\n${data.client.api_key}`);
+          loadApiClients();
+        } else {
+          alert('Error al regenerar llaves.');
+        }
+      } catch (err) {
+        alert('Error: ' + err.message);
+      }
+    }
+
+    function copyToClipboard(text, btn) {
+      if (!navigator.clipboard) {
+        prompt('Copia manualmente:', text);
+        return;
+      }
+      navigator.clipboard.writeText(text).then(() => {
+        if (btn) {
+          const orig = btn.innerHTML;
+          btn.innerHTML = '<i class="fa-solid fa-check text-emerald-400"></i>';
+          setTimeout(() => { btn.innerHTML = orig; }, 1500);
+        }
+      });
+    }
+
+    async function copyFullClientConfig(clientCode) {
+      try {
+        const res = await fetch('/api/ui/clients');
+        const clients = await res.json();
+        const c = clients.find(x => x.client_code === clientCode);
+        if (!c) return;
+
+        const summary = `FICHA DE INTEGRACIÓN EVOAPI PARA: ${c.name} (${c.category.toUpperCase()})
+=======================================================
+URL Base EvoAPI:       http://localhost:8001
+API Key (Envío diario): ${c.api_key}
+Admin Key (SuperAdmin): ${c.admin_key}
+Webhook Secret (HMAC):  ${c.webhook_secret || 'No configurado'}
+Webhook URL Registrada: ${c.webhook_url || 'http://localhost:8000/api/public/webhooks/evoapi'}
+Número Asignado:        ${c.assigned_number || 'Sin asignar'}
+Canal WhatsApp:         ${c.assigned_channel}
+=======================================================`;
+
+        copyToClipboard(summary);
+        alert(`¡Ficha de integración para ${c.name} copiada al portapapeles!\nLista para entregar a los programadores del SaaS.`);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    // --- Gestor de Conversaciones y Chat en Vivo (Estilo WhatsApp) ---
+    let allChats = [];
+    let activeChatPhone = null;
+
+    async function loadChatsList(shouldSelectFirst = false) {
+      try {
+        const res = await fetch('/api/chats');
+        allChats = await res.json();
+        renderChatsList();
+
+        if (shouldSelectFirst && allChats.length > 0 && !activeChatPhone) {
+          selectChat(allChats[0].phone);
+        } else if (activeChatPhone) {
+          const current = allChats.find(c => c.phone === activeChatPhone);
+          if (current) updateChatHeader(current);
+        }
+      } catch (e) {
+        console.error('Error al cargar lista de chats', e);
+      }
+    }
+
+    function renderChatsList() {
+      const container = document.getElementById('chat-threads-container');
+      if (!container) return;
+      const query = (document.getElementById('chat-search-input')?.value || '').toLowerCase().trim();
+
+      const filtered = allChats.filter(c => {
+        if (!query) return true;
+        const pet = (c.pet_name || '').toLowerCase();
+        const client = (c.client_name || '').toLowerCase();
+        const phone = (c.phone || '').toLowerCase();
+        const code = (c.tracking_code || '').toLowerCase();
+        return pet.includes(query) || client.includes(query) || phone.includes(query) || code.includes(query);
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center text-xs text-slate-500 py-12 px-4">
+            <i class="fa-regular fa-folder-open text-2xl mb-2 text-slate-600 block"></i>
+            ${query ? 'No se encontraron conversaciones' : 'No hay conversaciones registradas aún'}
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(c => {
+        const isActive = c.phone === activeChatPhone;
+        const isBi = c.is_bidirectional === 1;
+        const timeStr = c.last_message_at ? (c.last_message_at.split(' ')[1] || c.last_message_at) : '';
+        const isOutgoing = c.last_direction === 'outgoing';
+        const lastMsgSnippet = c.last_message ? c.last_message.replace(/\n/g, ' ') : 'Sin mensajes aún';
+
+        return `
+          <div onclick="selectChat('${c.phone}')" class="p-3.5 cursor-pointer transition flex items-start gap-3 hover:bg-slate-800/80 ${isActive ? 'bg-slate-800/95 border-l-4 border-emerald-500 shadow-sm' : 'border-l-4 border-transparent'}">
+            <div class="w-10 h-10 rounded-full flex-shrink-0 ${isBi ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'} flex items-center justify-center font-bold text-sm">
+              <i class="fa-solid fa-paw"></i>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-1 mb-0.5">
+                <span class="text-xs font-bold text-white truncate">${c.pet_name} <span class="text-slate-400 font-normal">(${c.client_name})</span></span>
+                <span class="text-[10px] text-slate-400 font-mono flex-shrink-0">${timeStr}</span>
+              </div>
+              <p class="text-[11px] text-slate-400 truncate flex items-center gap-1">
+                ${c.last_message ? (isOutgoing ? '<i class="fa-solid fa-check text-slate-400 text-[10px]"></i>' : '<i class="fa-solid fa-arrow-down-left text-emerald-400 text-[10px]"></i>') : ''}
+                <span class="truncate">${lastMsgSnippet}</span>
+              </p>
+              <div class="flex items-center justify-between mt-1 text-[10px]">
+                <span class="text-slate-500 font-mono">${c.phone}</span>
+                ${isBi ? `
+                  <span class="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
+                    <i class="fa-solid fa-shield-halved"></i> Seguro
+                  </span>
+                ` : `
+                  <span class="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/30">
+                    <i class="fa-solid fa-triangle-exclamation"></i> Frío
+                  </span>
+                `}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function filterChatsList() {
+      renderChatsList();
+    }
+
+    function selectChat(phone) {
+      activeChatPhone = phone;
+      const chat = allChats.find(c => c.phone === phone);
+      if (chat) {
+        updateChatHeader(chat);
+        if (clientsData && clientsData.length > 0) {
+          const matchClient = clientsData.find(cl => cl.client_phone === phone);
+          if (matchClient) {
+            selectedClient = matchClient;
+            const select = document.getElementById('client-select');
+            if (select) select.value = matchClient.id;
+          }
+        }
+      }
+
+      const input = document.getElementById('chat-input-message');
+      const btn = document.getElementById('chat-btn-send');
+      if (input) {
+        input.disabled = false;
+        input.focus();
+      }
+      if (btn) btn.disabled = false;
+
+      renderChatsList();
+      loadChat(phone, true);
+    }
+
+    function updateChatHeader(chat) {
+      document.getElementById('chat-header-title').textContent = `${chat.pet_name} — Tutor: ${chat.client_name}`;
+      document.getElementById('chat-header-subtitle').textContent = `WhatsApp: ${chat.phone} • Tracking: ${chat.tracking_code || 'N/A'}`;
+      const badge = document.getElementById('chat-header-badge');
+      badge.classList.remove('hidden');
+      if (chat.is_bidirectional === 1) {
+        badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex-shrink-0';
+        badge.innerHTML = '<i class="fa-solid fa-shield-halved"></i> Bidireccional / Seguro';
+      } else {
+        badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex-shrink-0';
+        badge.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Frío (Riesgo Medio)';
+      }
+    }
+
+    async function refreshCurrentChat(autoScroll = false) {
+      if (!activeChatPhone) return;
+      await loadChat(activeChatPhone, autoScroll);
+    }
+
+    async function loadChat(phone, autoScroll = true) {
+      if (!phone) return;
+      try {
+        const res = await fetch(`/api/chat/${phone}`);
+        const messages = await res.json();
+        const container = document.getElementById('chat-messages-container');
+
+        if (messages.length === 0) {
+          container.innerHTML = `
+            <div class="text-center text-xs text-slate-500 py-20">
+              <i class="fa-regular fa-comments text-3xl mb-2 text-slate-600 block"></i>
+              No hay mensajes previos en esta conversación.<br>
+              Escribe un mensaje abajo para comunicarte con el cliente.
+            </div>
+          `;
+          return;
+        }
+
+        const activeChat = allChats.find(c => c.phone === phone);
+        const tutorName = activeChat ? activeChat.client_name : 'Cliente';
+
+        container.innerHTML = messages.map(m => {
+          const isOut = m.direction === 'outgoing';
+
+          return `
+            <div class="flex ${isOut ? 'justify-end' : 'justify-start'}">
+              <div class="max-w-[85%] md:max-w-[70%] rounded-2xl p-3 text-xs shadow-md space-y-1 ${
+                isOut 
+                  ? 'bg-emerald-800/80 text-white border border-emerald-600/30 rounded-tr-none' 
+                  : 'bg-slate-800 text-slate-100 border border-slate-700 rounded-tl-none'
+              }">
+                <div class="flex items-center justify-between gap-3 text-[10px] opacity-75">
+                  <span class="font-semibold">${isOut ? 'Crematorio (Nosotros)' : tutorName}</span>
+                  <span>${m.created_at.split(' ')[1] || m.created_at}</span>
+                </div>
+                <div class="text-xs leading-relaxed whitespace-pre-wrap ${m.media_type !== 'text' ? 'font-medium text-amber-300' : ''}">
+                  ${m.content_text}
+                </div>
+                ${m.reaction_emoji ? `
+                  <div class="flex justify-end pt-0.5">
+                    <span class="inline-block bg-slate-900/90 border border-slate-700 px-1.5 py-0.5 rounded-full text-xs shadow">
+                      ${m.reaction_emoji}
+                    </span>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        if (autoScroll) {
+          container.scrollTop = container.scrollHeight;
+        }
+      } catch (e) {
+        console.error('Error al cargar chat', e);
+      }
+    }
+
+    function handleChatKeyDown(event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        sendDirectChat();
+      }
+    }
+
+    async function sendDirectChat() {
+      if (!activeChatPhone) {
+        alert('Selecciona primero una conversación en la lista');
+        return;
+      }
+      const input = document.getElementById('chat-input-message');
+      const message = input.value.trim();
+      if (!message) return;
+
+      input.value = '';
+      try {
+        const res = await fetch(`/api/chat/${activeChatPhone}/send`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message })
+        });
+        const data = await res.json();
+        if (data.success) {
+          await loadChat(activeChatPhone, true);
+          await loadChatsList();
+          loadLogs();
+        } else {
+          alert('Error al enviar mensaje');
+        }
+      } catch (e) {
+        alert('Error de conexión');
+      }
+    }
+
+    // --- Gestión Multi-Sesión, Proxy ISP vs IP Servidor & QR ---
+    let instancesData = [];
+    let currentServerIp = window.location.hostname || 'localhost';
+    let currentQRInstance = '{{ instance_name }}';
+
+    async function loadInstances() {
+      try {
+        const res = await fetch('/api/instances');
+        const data = await res.json();
+        instancesData = data.instances || [];
+        if (data.server_ip) currentServerIp = data.server_ip;
+        renderInstancesGrid();
+        populateMediaInstanceSelects();
+        renderAlertsBanner(data.active_alerts || []);
+      } catch (e) {
+        console.error('Error al cargar sesiones', e);
+      }
+    }
+
+    async function checkActiveAlerts() {
+      try {
+        const res = await fetch('/api/alerts/active');
+        const data = await res.json();
+        if (data.success) {
+          renderAlertsBanner(data.alerts || []);
+        }
+      } catch (e) {
+        console.error('Error al consultar alertas', e);
+      }
+    }
+
+    async function checkEngineVersion(force = false) {
+      try {
+        const badge = document.getElementById('badge-version-status');
+        if (badge && force) badge.textContent = 'Consultando GitHub...';
+        const res = await fetch(`/api/engine/version-check?force=${force}`);
+        const data = await res.json();
+
+        document.getElementById('lbl-installed-version').textContent = `v${data.installed_version || '2.3.7'}`;
+        document.getElementById('lbl-wa-web-version').textContent = data.whatsapp_web_version || '2.3000.xxxx';
+        document.getElementById('lbl-latest-version').textContent = `v${data.latest_version || '2.3.7'}`;
+
+        if (badge) {
+          if (data.update_available) {
+            badge.className = 'text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full font-mono font-bold animate-pulse';
+            badge.innerHTML = `<i class="fa-solid fa-cloud-arrow-down"></i> Actualización v${data.latest_version} Disponible`;
+          } else {
+            badge.className = 'text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full font-mono font-medium';
+            badge.innerHTML = '<i class="fa-solid fa-check"></i> Al Día con GitHub';
+          }
+        }
+
+        if (force && !data.update_available) {
+          alert(`Tu versión de Evolution API (v${data.installed_version}) coincide con la última versión de GitHub.`);
+        }
+      } catch (e) {
+        console.error('Error al verificar versión de Evolution API', e);
+      }
+    }
+
+    function renderAlertsBanner(alerts) {
+      const banner = document.getElementById('global-disconnection-banner');
+      if (!banner) return;
+
+      if (!alerts || alerts.length === 0) {
+        banner.innerHTML = '';
+        banner.classList.add('hidden');
+        return;
+      }
+
+      banner.innerHTML = alerts.map(alert => {
+        const isOutage = (alert.alert_type === 'protocol_outage');
+
+        if (isOutage) {
+          return `
+            <div class="bg-gradient-to-r from-rose-950 via-slate-900 to-rose-950/80 border-2 border-rose-500 rounded-2xl p-4 sm:p-5 shadow-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div class="flex items-start gap-3.5">
+                <div class="w-12 h-12 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center text-2xl border border-rose-500/40 flex-shrink-0 animate-pulse">
+                  <i class="fa-solid fa-bolt"></i>
+                </div>
+                <div class="space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-sm font-bold text-rose-300 flex items-center gap-2">
+                      🚨 APAGÓN DE PROTOCOLO META (Escenario 1)
+                    </h3>
+                    <span class="text-[10px] font-mono bg-rose-500/30 text-rose-200 border border-rose-400 px-2 py-0.5 rounded-full font-bold">
+                      Error 405 / 515: Protocolo Depreciado
+                    </span>
+                  </div>
+                  <p class="text-xs text-slate-200 leading-relaxed">
+                    Meta actualizó WhatsApp Web y rechazó la sesión <strong class="text-white font-mono bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700">${alert.instance}</strong>. 
+                    No es un fallo del teléfono, se requiere actualizar la imagen Docker del servidor.
+                  </p>
+                  <div class="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-slate-300">
+                    <span class="text-slate-400 font-semibold">Comando para actualizar en VPS:</span>
+                    <code onclick="navigator.clipboard.writeText('docker compose pull && docker compose up -d'); alert('Comando copiado al portapapeles');" title="Clic para copiar" class="bg-slate-950 px-2.5 py-1 rounded-lg text-emerald-400 font-mono text-[11px] border border-slate-700 cursor-pointer hover:border-emerald-500 transition select-all">
+                      docker compose pull && docker compose up -d <i class="fa-regular fa-copy ml-1"></i>
+                    </code>
+                  </div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2.5 w-full md:w-auto justify-end flex-shrink-0">
+                <a href="https://github.com/EvolutionAPI/evolution-api/releases" target="_blank" class="bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-lg transition flex items-center gap-2">
+                  <i class="fa-brands fa-github text-sm"></i> Ver Releases GitHub
+                </a>
+                <button onclick="dismissAlert(${alert.id})" title="Descartar esta alerta" class="text-slate-400 hover:text-white p-2.5 rounded-xl border border-slate-700 hover:bg-slate-800 transition">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+              </div>
+            </div>
+          `;
+        }
+
+        return `
+          <div class="bg-gradient-to-r from-amber-950/90 via-slate-900 to-rose-950/80 border-2 border-amber-500 rounded-2xl p-4 sm:p-5 shadow-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div class="flex items-start gap-3.5">
+              <div class="w-12 h-12 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-2xl border border-amber-500/40 flex-shrink-0 animate-pulse">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+              </div>
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-sm font-bold text-amber-300 flex items-center gap-2">
+                    ⚠️ Tu WhatsApp se desconectó, vuelve a escanear el QR
+                  </h3>
+                  <span class="text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full font-semibold">
+                    Escenario 2: Caducidad de Sesión (14 Días / Celular)
+                  </span>
+                </div>
+                <p class="text-xs text-slate-200 leading-relaxed">
+                  La sesión <strong class="text-white font-mono bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700">${alert.instance}</strong> se cerró (el teléfono principal pasó +14 días sin internet o se actualizó la app). Los mensajes automáticos están pausados para evitar pérdidas.
+                </p>
+                <div class="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-400">
+                  <span class="flex items-center gap-1.5 text-emerald-400">
+                    <i class="fa-regular fa-envelope"></i> Correo de aviso emitido a: <strong class="text-white font-mono">${alert.recipient_email || 'admin@crematorio.cl'}</strong>
+                  </span>
+                  <span>•</span>
+                  <span><i class="fa-regular fa-clock"></i> Detectado: ${alert.created_at}</span>
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2.5 w-full md:w-auto justify-end flex-shrink-0">
+              <button onclick="openQRForInstance('${alert.instance}')" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-4 py-2.5 rounded-xl shadow-lg shadow-amber-950/50 transition flex items-center gap-2">
+                <i class="fa-solid fa-qrcode text-sm"></i> Reconectar QR Ahora
+              </button>
+              <button onclick="dismissAlert(${alert.id})" title="Descartar esta alerta" class="text-slate-400 hover:text-white p-2.5 rounded-xl border border-slate-700 hover:bg-slate-800 transition">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      banner.classList.remove('hidden');
+    }
+
+    async function dismissAlert(alertId) {
+      try {
+        await fetch(`/api/alerts/${alertId}/resolve`, { method: 'POST' });
+        await checkActiveAlerts();
+        await loadInstances();
+      } catch (e) {
+        console.error('Error al resolver alerta', e);
+      }
+    }
+
+    async function simulateDisconnectTest() {
+      if (!confirm('¿Deseas simular una desvinculación de QR (Escenario 2: 14 días / reinicio de sesión)? Esto activará el banner amarillo y registrará el correo al administrador.')) return;
+      try {
+        const res = await fetch('/api/test/simulate-disconnect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ instance_name: currentQRInstance || 'sandbox_wsp' })
+        });
+        const data = await res.json();
+        await checkActiveAlerts();
+        await loadInstances();
+        await loadLogs();
+      } catch (e) {
+        alert('Error al simular desconexión');
+      }
+    }
+
+    async function simulateProtocolOutageTest() {
+      if (!confirm('¿Deseas simular un Apagón de Protocolo de Meta (Escenario 1: Error 405/515)? Esto activará el banner rojo crítico con el comando de actualización Docker.')) return;
+      try {
+        const res = await fetch('/api/test/simulate-outage', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ instance_name: currentQRInstance || 'sandbox_wsp' })
+        });
+        const data = await res.json();
+        await checkActiveAlerts();
+        await loadInstances();
+        await loadLogs();
+      } catch (e) {
+        alert('Error al simular apagón de protocolo');
+      }
+    }
+
+    function renderInstancesGrid() {
+      const grid = document.getElementById('instances-grid');
+      if (!grid) return;
+
+      if (instancesData.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-2 bg-slate-800 border border-slate-700 rounded-2xl p-8 text-center text-xs text-slate-400">
+            No hay sesiones de WhatsApp creadas. Haz clic en "+ Nueva Sesión WhatsApp" arriba.
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = instancesData.map(inst => {
+        const isOpen = inst.state === 'open';
+        const isConnecting = inst.state === 'connecting';
+        const hasProxy = inst.proxy && inst.proxy.enabled && inst.proxy.host;
+        const phoneDisplay = inst.phone_number ? `+${inst.phone_number}` : 'Sin número vinculado';
+        const profileDisplay = inst.profile_name ? `(${inst.profile_name})` : '';
+        const s = inst.settings || {};
+
+        return `
+          <div class="bg-slate-800 rounded-2xl border ${isOpen ? 'border-emerald-500/40' : 'border-slate-700'} p-5 shadow-lg space-y-4 flex flex-col justify-between">
+            <div class="space-y-3.5">
+              <!-- Cabecera de la Sesión -->
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex items-center gap-3">
+                  <div class="w-11 h-11 rounded-xl ${isOpen ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-slate-700 text-slate-400 border border-slate-600'} flex items-center justify-center text-lg font-bold">
+                    <i class="fa-brands fa-whatsapp"></i>
+                  </div>
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <h3 class="text-sm font-bold text-white font-mono">${inst.name}</h3>
+                      ${inst.is_default ? '<span class="text-[9px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-1.5 py-0.5 rounded font-sans font-semibold">Principal</span>' : ''}
+                    </div>
+                    <p class="text-xs ${inst.phone_number ? 'text-emerald-300 font-mono font-semibold' : 'text-slate-400'} mt-0.5">
+                      ${phoneDisplay} <span class="text-slate-400 font-sans font-normal">${profileDisplay}</span>
+                    </p>
+                  </div>
+                </div>
+
+                <!-- Badge Estado -->
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1.5 ${
+                  isOpen
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                    : isConnecting
+                    ? 'bg-yellow-500/20 text-yellow-300 border border-yellow-500/40'
+                    : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                }">
+                  <span class="w-2 h-2 rounded-full ${isOpen ? 'bg-emerald-400' : isConnecting ? 'bg-yellow-400' : 'bg-rose-400'}"></span>
+                  ${isOpen ? 'Conectado' : isConnecting ? 'Esperando QR' : 'Desconectado'}
+                </span>
+              </div>
+
+              <!-- Bloque de Salida de Red: Proxy ISP vs IP Servidor -->
+              <div class="bg-slate-900/90 rounded-xl p-3 border ${hasProxy ? 'border-sky-500/40' : 'border-amber-500/30'} flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-8 h-8 rounded-lg ${hasProxy ? 'bg-sky-500/20 text-sky-400' : 'bg-amber-500/20 text-amber-400'} flex items-center justify-center text-xs">
+                    <i class="fa-solid ${hasProxy ? 'fa-shield-halved' : 'fa-server'}"></i>
+                  </div>
+                  <div>
+                    <div class="text-[10px] uppercase tracking-wider font-semibold ${hasProxy ? 'text-sky-400' : 'text-amber-400'}">
+                      ${hasProxy ? '🛡️ Escudo Proxy ISP Dedicado Activo' : '🖥️ Usando IP Directa del Servidor (Sin ISP)'}
+                    </div>
+                    <div class="text-xs text-white font-mono">
+                      ${hasProxy ? `${inst.proxy.protocol || 'http'}://${inst.proxy.host}:${inst.proxy.port}` : `IP Host Servidor: ${inst.server_ip || currentServerIp}`}
+                    </div>
+                  </div>
+                </div>
+                <button onclick="openEditInstanceModal('${inst.name}')" class="text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 px-2.5 py-1.5 rounded-lg transition">
+                  <i class="fa-solid fa-gear"></i> Configurar
+                </button>
+              </div>
+
+              <!-- Resumen de Protocolos de Seguridad Aplicados -->
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[10px]">
+                <div class="bg-slate-900/60 px-2.5 py-1.5 rounded-lg border border-slate-700/70 flex items-center justify-between">
+                  <span class="text-slate-400">alwaysOnline:</span>
+                  <span class="${!s.alwaysOnline ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}">${!s.alwaysOnline ? 'OFF ✅' : 'ON ⚠️'}</span>
+                </div>
+                <div class="bg-slate-900/60 px-2.5 py-1.5 rounded-lg border border-slate-700/70 flex items-center justify-between">
+                  <span class="text-slate-400">groupsIgnore:</span>
+                  <span class="${s.groupsIgnore ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}">${s.groupsIgnore ? 'ON ✅' : 'OFF ⚠️'}</span>
+                </div>
+                <div class="bg-slate-900/60 px-2.5 py-1.5 rounded-lg border border-slate-700/70 flex items-center justify-between">
+                  <span class="text-slate-400">readMessages:</span>
+                  <span class="${!s.readMessages ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}">${!s.readMessages ? 'OFF ✅' : 'ON ⚠️'}</span>
+                </div>
+                <div class="bg-slate-900/60 px-2.5 py-1.5 rounded-lg border border-slate-700/70 flex items-center justify-between">
+                  <span class="text-slate-400">syncHistory:</span>
+                  <span class="${!s.syncFullHistory ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}">${!s.syncFullHistory ? 'OFF ✅' : 'ON ⚠️'}</span>
+                </div>
+                <div class="col-span-2 bg-slate-900/60 px-2.5 py-1.5 rounded-lg border border-slate-700/70 flex items-center justify-between">
+                  <span class="text-slate-400">Rechazo Llamadas:</span>
+                  <span class="${s.rejectCall ? 'text-sky-400 font-semibold' : 'text-slate-300'}">${s.rejectCall ? 'Activo (Con SMS) 📞' : 'Desactivado (Normal)'}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Acciones de la Sesión -->
+            <div class="pt-3 border-t border-slate-700/80 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <button onclick="openEditInstanceModal('${inst.name}')" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-medium px-3 py-1.5 rounded-xl transition flex items-center gap-1.5">
+                  <i class="fa-solid fa-sliders text-sky-400"></i> Red ISP & Protocolos
+                </button>
+                ${!isOpen ? `
+                  <button onclick="openQRForInstance('${inst.name}')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-1.5 rounded-xl transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-qrcode"></i> Vincular QR
+                  </button>
+                ` : `
+                  <button onclick="logoutSpecificInstance('${inst.name}')" class="bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/30 text-xs font-medium px-3 py-1.5 rounded-xl transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-power-off"></i> Cerrar Sesión
+                  </button>
+                `}
+              </div>
+              ${!inst.is_default ? `
+                <button onclick="deleteSpecificInstance('${inst.name}')" title="Eliminar sesión" class="text-rose-400 hover:text-rose-300 text-xs px-2 py-1.5 rounded-lg hover:bg-rose-500/10 transition">
+                  <i class="fa-solid fa-trash-can"></i>
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function populateMediaInstanceSelects() {
+      const selects = document.querySelectorAll('.media-from-select');
+      if (!selects.length || !instancesData.length) return;
+
+      selects.forEach(sel => {
+        const prevVal = sel.value;
+        sel.innerHTML = instancesData.map(inst => {
+          const phoneTag = inst.phone_number ? `+${inst.phone_number}` : 'Sin vincular';
+          const netTag = (inst.proxy && inst.proxy.enabled && inst.proxy.host) ? '🛡️ ISP' : '🖥️ IP Host';
+          const stateTag = inst.state === 'open' ? '🟢' : '🔴';
+          return `<option value="${inst.name}">${stateTag} ${inst.name} (${phoneTag}) [${netTag}]</option>`;
+        }).join('');
+        if (prevVal && instancesData.some(i => i.name === prevVal)) {
+          sel.value = prevVal;
+        }
+      });
+    }
+
+    function applyGlobalMediaPhone(val) {
+      const inputs = document.querySelectorAll('.media-to-input');
+      inputs.forEach(inp => { inp.value = val; });
+    }
+
+    function syncMediaTargetInputsWithClient(phone) {
+      if (!phone) return;
+      const globalInp = document.getElementById('global-media-phone');
+      if (globalInp && !globalInp.value) globalInp.value = phone;
+      const inputs = document.querySelectorAll('.media-to-input');
+      inputs.forEach(inp => {
+        if (!inp.value) inp.value = phone;
+      });
+    }
+
+    function toggleProxyFields() {
+      const isProxy = document.getElementById('cfg-net-proxy').checked;
+      const box = document.getElementById('cfg-proxy-fields');
+      if (isProxy) {
+        box.classList.remove('hidden');
+      } else {
+        box.classList.add('hidden');
+      }
+    }
+
+    function toggleRejectCallMsg() {
+      const isRej = document.getElementById('cfg-reject-call').checked;
+      const box = document.getElementById('cfg-msg-call-box');
+      if (isRej) {
+        box.classList.remove('hidden');
+      } else {
+        box.classList.add('hidden');
+      }
+    }
+
+    function openCreateInstanceModal() {
+      const modal = document.getElementById('instance-config-modal');
+      document.getElementById('cfg-mode').value = 'create';
+      document.getElementById('modal-instance-title').innerHTML = '<i class="fa-solid fa-plus text-emerald-400"></i> Crear Nueva Sesión de WhatsApp';
+      const nameInput = document.getElementById('cfg-instance-name');
+      nameInput.value = '';
+      nameInput.disabled = false;
+
+      document.getElementById('cfg-net-server').checked = true;
+      document.getElementById('cfg-net-proxy').checked = false;
+      document.getElementById('cfg-proxy-host').value = '';
+      document.getElementById('cfg-proxy-port').value = '';
+      document.getElementById('cfg-proxy-protocol').value = 'http';
+      document.getElementById('cfg-proxy-user').value = '';
+      document.getElementById('cfg-proxy-pass').value = '';
+      toggleProxyFields();
+
+      document.getElementById('cfg-reject-call').checked = false;
+      toggleRejectCallMsg();
+
+      modal.classList.remove('hidden');
+      nameInput.focus();
+    }
+
+    function openEditInstanceModal(instanceName) {
+      const inst = instancesData.find(i => i.name === instanceName);
+      if (!inst) return;
+
+      const modal = document.getElementById('instance-config-modal');
+      document.getElementById('cfg-mode').value = 'edit';
+      document.getElementById('modal-instance-title').innerHTML = `<i class="fa-solid fa-gear text-sky-400"></i> Configurar Sesión: <span class="font-mono text-emerald-400">${inst.name}</span>`;
+      const nameInput = document.getElementById('cfg-instance-name');
+      nameInput.value = inst.name;
+      nameInput.disabled = true;
+
+      const hasProxy = inst.proxy && inst.proxy.enabled;
+      document.getElementById('cfg-net-server').checked = !hasProxy;
+      document.getElementById('cfg-net-proxy').checked = hasProxy;
+      document.getElementById('cfg-proxy-host').value = (inst.proxy && inst.proxy.host) || '';
+      document.getElementById('cfg-proxy-port').value = (inst.proxy && inst.proxy.port) || '';
+      document.getElementById('cfg-proxy-protocol').value = (inst.proxy && inst.proxy.protocol) || 'http';
+      document.getElementById('cfg-proxy-user').value = (inst.proxy && inst.proxy.username) || '';
+      document.getElementById('cfg-proxy-pass').value = (inst.proxy && inst.proxy.password) || '';
+      toggleProxyFields();
+
+      const rej = inst.settings && inst.settings.rejectCall;
+      document.getElementById('cfg-reject-call').checked = !!rej;
+      if (inst.settings && inst.settings.msgCall) {
+        document.getElementById('cfg-msg-call').value = inst.settings.msgCall;
+      }
+      toggleRejectCallMsg();
+
+      modal.classList.remove('hidden');
+    }
+
+    function closeInstanceModal() {
+      document.getElementById('instance-config-modal').classList.add('hidden');
+    }
+
+    async function saveInstanceConfig(e) {
+      e.preventDefault();
+      const mode = document.getElementById('cfg-mode').value;
+      const instanceName = document.getElementById('cfg-instance-name').value.trim();
+      const proxyEnabled = document.getElementById('cfg-net-proxy').checked;
+      const proxyHost = document.getElementById('cfg-proxy-host').value.trim();
+      const proxyPort = document.getElementById('cfg-proxy-port').value.trim();
+      const proxyProtocol = document.getElementById('cfg-proxy-protocol').value;
+      const proxyUser = document.getElementById('cfg-proxy-user').value.trim();
+      const proxyPass = document.getElementById('cfg-proxy-pass').value.trim();
+      const rejectCall = document.getElementById('cfg-reject-call').checked;
+      const msgCall = document.getElementById('cfg-msg-call').value.trim();
+
+      if (proxyEnabled && (!proxyHost || !proxyPort)) {
+        alert('Si activas el Proxy ISP, debes ingresar el Host y el Puerto.');
+        return;
+      }
+
+      const payload = {
+        instance_name: instanceName,
+        proxy_enabled: proxyEnabled,
+        proxy_host: proxyHost,
+        proxy_port: proxyPort,
+        proxy_protocol: proxyProtocol,
+        proxy_username: proxyUser,
+        proxy_password: proxyPass,
+        reject_call: rejectCall,
+        msg_call: rejectCall ? msgCall : ''
+      };
+
+      try {
+        const url = mode === 'create' ? '/api/instances' : `/api/instances/${instanceName}/config`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          closeInstanceModal();
+          await loadInstances();
+          if (mode === 'create') {
+            openQRForInstance(data.instance_name || instanceName);
+          } else {
+            alert(`Configuración guardada para ${instanceName} (${proxyEnabled ? 'Proxy ISP Activo' : 'Usando IP del Servidor'})`);
+          }
+        } else {
+          alert('Error al guardar configuración: ' + (data.detail || JSON.stringify(data)));
+        }
+      } catch (err) {
+        alert('Error de conexión con el servidor');
+      }
+    }
+
+    function openQRForInstance(instanceName) {
+      currentQRInstance = instanceName;
+      document.getElementById('qr-instance-label').textContent = instanceName;
+      document.getElementById('qr-section').classList.remove('hidden');
+      forceRegenerateQR();
+    }
+
+    async function logoutSpecificInstance(instanceName) {
+      if (!confirm(`¿Deseas cerrar la sesión de WhatsApp en '${instanceName}'?`)) return;
+      try {
+        await fetch(`/api/instances/${instanceName}/logout`, { method: 'POST' });
+        await loadInstances();
+        checkConnectionStatus();
+      } catch (e) {
+        alert('Error al desconectar sesión');
+      }
+    }
+
+    async function deleteSpecificInstance(instanceName) {
+      if (!confirm(`¿Estás seguro de eliminar la sesión '${instanceName}'?`)) return;
+      try {
+        await fetch(`/api/instances/${instanceName}`, { method: 'DELETE' });
+        await loadInstances();
+      } catch (e) {
+        alert('Error al eliminar sesión');
+      }
+    }
+
+    async function checkConnectionStatus() {
+      try {
+        const res = await fetch('/api/wsp/status');
+        const data = await res.json();
+        const badge = document.getElementById('wsp-status-badge');
+        const btnLogout = document.getElementById('btn-logout');
+
+        if (data.state === 'open') {
+          badge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+          badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Conectado';
+          btnLogout.classList.remove('hidden');
+        } else if (data.state === 'connecting') {
+          badge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 pulse-connecting';
+          badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-yellow-400"></span> Esperando escaneo QR';
+          btnLogout.classList.add('hidden');
+        } else {
+          badge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 bg-rose-500/20 text-rose-300 border border-rose-500/40';
+          badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-400"></span> Desconectado';
+          btnLogout.classList.add('hidden');
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function forceRegenerateQR() {
+      const qrImg = document.getElementById('qr-image');
+      qrImg.src = '';
+      qrImg.classList.add('hidden');
+      requestQRCode();
+    }
+
+    async function requestQRCode() {
+      if (isFetchingQR) return;
+      isFetchingQR = true;
+
+      const qrImg = document.getElementById('qr-image');
+      const qrLoading = document.getElementById('qr-loading');
+
+      if (!qrImg.src || qrImg.classList.contains('hidden')) {
+        qrImg.classList.add('hidden');
+        qrLoading.classList.remove('hidden');
+        qrLoading.innerHTML = `
+          <i class="fa-solid fa-spinner fa-spin text-3xl text-emerald-600"></i>
+          <p class="text-xs font-medium">Cargando QR de ${currentQRInstance}...</p>
+        `;
+      }
+
+      try {
+        const res = await fetch(`/api/instances/${currentQRInstance}/connect`);
+        const data = await res.json();
+        if (data.base64) {
+          qrImg.src = data.base64;
+          qrImg.classList.remove('hidden');
+          qrLoading.classList.add('hidden');
+        } else {
+          qrLoading.innerHTML = '<p class="text-xs text-amber-500">Esta sesión ya está vinculada o pulsa "Regenerar Código QR".</p>';
+        }
+      } catch (e) {
+        qrLoading.innerHTML = '<p class="text-xs text-rose-500">Error al solicitar QR.</p>';
+      } finally {
+        isFetchingQR = false;
+      }
+    }
+
+    async function disconnectWhatsApp() {
+      if (!confirm('¿Deseas cerrar la sesión principal de WhatsApp?')) return;
+      try {
+        await fetch('/api/wsp/logout', { method: 'POST' });
+        checkConnectionStatus();
+        loadInstances();
+      } catch (e) {
+        alert('Error al desconectar');
+      }
+    }
+
+    // --- Multi-Crematorio (Tenants en Mismo Número), Endpoint Vinzer, Etapas Dinámicas y Opt-Out (STOPNOT) ---
+    let allCategories = [];
+    let allTenants = [];
+    let activeCategoryKey = 'crematorio';
+    let activeTenantCode = 'san_roque';
+    let activeCategory = null;
+    let activeTenant = null;
+    let activeStages = [];
+    let selectedStage = null;
+
+    async function loadCategoriesAndStages(preserveKey = true) {
+      try {
+        const [catRes, tenRes] = await Promise.all([
+          fetch('/api/categories'),
+          fetch('/api/tenants')
+        ]);
+        const catData = await catRes.json();
+        const tenData = await tenRes.json();
+        allCategories = catData.categories || [];
+        allTenants = tenData.tenants || [];
+
+        if (!preserveKey || !allCategories.some(c => c.category_key === activeCategoryKey)) {
+          activeCategoryKey = 'crematorio';
+        }
+        if (!allTenants.some(t => t.tenant_code === activeTenantCode)) {
+          activeTenantCode = allTenants[0]?.tenant_code || 'san_roque';
+        }
+
+        const tenSelect = document.getElementById('tenant-select');
+        if (tenSelect && allTenants.length > 0) {
+          tenSelect.innerHTML = allTenants.map(t => {
+            const count = (t.stages || []).length;
+            return `<option value="${t.tenant_code}">🐾 ${t.tenant_name} (${count} fases • WhatsApp: ${t.instance_name})</option>`;
+          }).join('');
+          tenSelect.value = activeTenantCode;
+        }
+
+        applyActiveCategoryData();
+      } catch (e) {
+        console.error('Error al cargar categorías y crematorios', e);
+      }
+    }
+
+    function onChangeTenant(newTenantCode) {
+      activeTenantCode = newTenantCode || 'san_roque';
+      applyActiveCategoryData();
+    }
+
+    function onChangeCategory(newKey) {
+      activeCategoryKey = newKey || 'crematorio';
+      applyActiveCategoryData();
+    }
+
+    function applyActiveCategoryData() {
+      activeCategory = allCategories.find(c => c.category_key === activeCategoryKey) || allCategories[0];
+      activeTenant = allTenants.find(t => t.tenant_code === activeTenantCode) || allTenants[0];
+
+      if (activeCategoryKey === 'crematorio' && activeTenant) {
+        activeStages = activeTenant.stages || [];
+        document.getElementById('cat-tenant-name').value = activeTenant.tenant_name || 'Crematorio San Roque';
+        document.getElementById('cat-optout-keyword').value = activeTenant.opt_out_keyword || 'STOPNOT';
+        document.getElementById('cat-optout-footer').value = activeTenant.opt_out_footer_template || "_Si no quieres recibir más notificaciones escribe solamente '{opt_out_keyword}'_";
+        document.getElementById('cat-enable-footer').checked = activeTenant.enable_opt_out_footer === 1;
+        const urlEl = document.getElementById('vinzer-endpoint-url');
+        if (urlEl) urlEl.value = activeTenant.vinzer_endpoint_url || `http://localhost:8001/v1/vinzer-endpoints/crematorios/${activeTenant.tenant_code}/workflow`;
+        const jsonArea = document.getElementById('vinzer-json-textarea');
+        if (jsonArea) {
+          jsonArea.value = JSON.stringify({
+            tenant_code: activeTenant.tenant_code,
+            tenant_name: activeTenant.tenant_name,
+            category: activeTenant.category_key,
+            instance_name: activeTenant.instance_name,
+            opt_out_keyword: activeTenant.opt_out_keyword,
+            stages: (activeTenant.stages || []).map(s => ({
+              stage_order: s.stage_order,
+              stage_code: s.stage_code,
+              stage_name: s.stage_name,
+              stage_description: s.stage_description,
+              message_template: s.message_template,
+              is_final: s.is_final === 1
+            }))
+          }, null, 2);
+        }
+      } else if (activeCategory) {
+        activeStages = activeCategory.stages || [];
+        document.getElementById('cat-tenant-name').value = activeCategory.tenant_name || 'Colegio San Agustín';
+        document.getElementById('cat-optout-keyword').value = activeCategory.opt_out_keyword || 'STOPCOL';
+        document.getElementById('cat-optout-footer').value = activeCategory.opt_out_footer_template || "_Si no quieres recibir más notificaciones escribe solamente '{opt_out_keyword}'_";
+        document.getElementById('cat-enable-footer').checked = activeCategory.enable_opt_out_footer === 1;
+      }
+
+      updateFooterLivePreview();
+      renderConfiguredStagesList();
+      renderDynamicStageButtons();
+
+      if (activeStages.length > 0) {
+        selectStageForPreview(activeStages[0].id);
+      }
+    }
+
+    function toggleVinzerJsonInspector() {
+      const box = document.getElementById('vinzer-json-inspector');
+      if (box) box.classList.toggle('hidden');
+    }
+
+    async function syncWorkflowFromVinzerEndpoint() {
+      const endpointUrl = document.getElementById('vinzer-endpoint-url')?.value.trim();
+      if (!endpointUrl) {
+        alert('Ingresa la URL del endpoint de Vinzer para este crematorio');
+        return;
+      }
+      try {
+        const res = await fetch(`/api/tenants/${activeTenantCode}/sync-from-vinzer`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ vinzer_endpoint_url: endpointUrl })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          await loadCategoriesAndStages(true);
+          alert(`✅ ${data.message}`);
+        } else {
+          alert('Error al sincronizar endpoint de Vinzer: ' + (data.detail || JSON.stringify(data)));
+        }
+      } catch (e) {
+        alert('Error de conexión al consultar endpoint');
+      }
+    }
+
+    async function applyCustomVinzerJson() {
+      const rawJson = document.getElementById('vinzer-json-textarea')?.value;
+      let parsed = null;
+      try {
+        parsed = JSON.parse(rawJson);
+      } catch (err) {
+        alert('El JSON ingresado no tiene un formato válido: ' + err.message);
+        return;
+      }
+      try {
+        const targetCode = (parsed.tenant_code || activeTenantCode).trim().toLowerCase();
+        const res = await fetch(`/api/tenants/${targetCode}/sync-from-vinzer`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ workflow_json: parsed })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          activeTenantCode = data.tenant.tenant_code;
+          await loadCategoriesAndStages(true);
+          alert(`✅ ${data.message}`);
+        } else {
+          alert('Error al aplicar JSON: ' + (data.detail || JSON.stringify(data)));
+        }
+      } catch (e) {
+        alert('Error al enviar JSON');
+      }
+    }
+
+    function updateFooterLivePreview() {
+      const kw = (document.getElementById('cat-optout-keyword')?.value || 'STOPNOT').trim().toUpperCase() || 'STOPNOT';
+      const tpl = document.getElementById('cat-optout-footer')?.value || "_Si no quieres recibir más notificaciones escribe solamente '{opt_out_keyword}'_";
+      const enabled = document.getElementById('cat-enable-footer')?.checked;
+      const rendered = enabled ? tpl.replace(/\{opt_out_keyword\}/g, kw).replace(/\[opt_out_keyword\]/g, kw) : '(Pie de baja desactivado)';
+
+      const prevEl = document.getElementById('live-footer-preview');
+      if (prevEl) prevEl.textContent = rendered;
+      const pillEl = document.getElementById('live-keyword-pill');
+      if (pillEl) pillEl.textContent = kw;
+      const topLbl = document.getElementById('lbl-active-optout-code');
+      if (topLbl) topLbl.textContent = kw;
+      const prevKw = document.getElementById('lbl-preview-kw');
+      if (prevKw) prevKw.textContent = kw;
+    }
+
+    async function saveCategoryConfig(e) {
+      e.preventDefault();
+      const payload = {
+        tenant_name: document.getElementById('cat-tenant-name').value.trim(),
+        opt_out_keyword: document.getElementById('cat-optout-keyword').value.trim().toUpperCase() || 'STOPNOT',
+        opt_out_footer_template: document.getElementById('cat-optout-footer').value.trim(),
+        enable_opt_out_footer: document.getElementById('cat-enable-footer').checked
+      };
+      try {
+        const res = await fetch(`/api/categories/${activeCategoryKey}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.success) {
+          await loadCategoriesAndStages(true);
+          if (selectedStage) selectStageForPreview(selectedStage.id);
+          alert(`Configuración guardada. Código dinámico de baja activo: '${payload.opt_out_keyword}'`);
+        }
+      } catch (err) {
+        alert('Error al guardar configuración de categoría');
+      }
+    }
+
+    function renderConfiguredStagesList() {
+      const container = document.getElementById('configured-stages-list');
+      if (!container) return;
+      if (activeStages.length === 0) {
+        container.innerHTML = '<div class="text-xs text-slate-500 text-center py-4">No hay etapas en esta categoría. Agrega la primera etapa.</div>';
+        return;
+      }
+      container.innerHTML = activeStages.map(st => `
+        <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-3 flex items-center justify-between gap-2 text-xs">
+          <div class="min-w-0">
+            <div class="font-bold text-white flex items-center gap-1.5">
+              <span class="w-5 h-5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-mono flex items-center justify-center border border-amber-500/30">${st.stage_order}</span>
+              <span class="truncate">${st.stage_name}</span>
+              ${st.is_final ? '<span class="text-[9px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.2 rounded">Final</span>' : ''}
+            </div>
+            <div class="text-[10px] text-slate-400 font-mono truncate mt-0.5">code: ${st.stage_code} • ${st.stage_description || ''}</div>
+          </div>
+          <div class="flex items-center gap-1 flex-shrink-0">
+            <button onclick="openStageModal(${st.id})" title="Editar etapa" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-400 border border-slate-700 transition">
+              <i class="fa-solid fa-pen-to-square"></i>
+            </button>
+            <button onclick="deleteStage(${st.id})" title="Eliminar etapa" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-rose-400 border border-slate-700 transition">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderDynamicStageButtons() {
+      const container = document.getElementById('dynamic-stages-buttons');
+      const countBadge = document.getElementById('stages-count-badge');
+      if (!container) return;
+
+      if (countBadge) {
+        countBadge.textContent = `${activeStages.length} etapas dinámicas`;
+      }
+
+      if (activeStages.length === 0) {
+        container.innerHTML = '<div class="col-span-2 text-xs text-slate-400 p-4 bg-slate-900 rounded-xl text-center">No hay etapas configuradas.</div>';
+        return;
+      }
+
+      container.innerHTML = activeStages.map(st => {
+        const isSelected = selectedStage && selectedStage.id === st.id;
+        const isCurrentClientStage = selectedClient && (selectedClient.current_stage_code === st.stage_code || selectedClient.current_phase === st.stage_order);
+        const isFinal = st.is_final === 1;
+
+        return `
+          <div class="${isFinal ? 'sm:col-span-2' : ''} p-3 rounded-xl border transition flex items-center justify-between gap-2 ${
+            isSelected
+              ? 'border-amber-400 bg-amber-500/15 shadow-md'
+              : isFinal
+              ? 'border-emerald-500/30 bg-emerald-950/20 hover:border-emerald-500'
+              : 'border-slate-700 bg-slate-900 hover:border-amber-500/60'
+          }">
+            <div onclick="selectStageForPreview(${st.id})" class="flex-1 cursor-pointer min-w-0">
+              <div class="text-xs font-bold ${isFinal ? 'text-emerald-300' : 'text-white'} flex items-center gap-1.5">
+                <span class="w-5 h-5 rounded-full ${isCurrentClientStage ? 'bg-emerald-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-300'} text-[10px] flex items-center justify-center font-mono flex-shrink-0">
+                  ${isCurrentClientStage ? '✓' : st.stage_order}
+                </span>
+                <span class="truncate">${st.stage_name}</span>
+              </div>
+              <div class="text-[11px] text-slate-400 truncate mt-0.5">${st.stage_description || st.stage_code}</div>
+            </div>
+            <button onclick="triggerDynamicStage(${st.id})" title="Enviar notificación de esta etapa por WhatsApp" class="px-3 py-1.5 rounded-lg ${
+              isFinal ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white border border-amber-500/30'
+            } text-[11px] font-bold transition flex items-center gap-1 flex-shrink-0">
+              <i class="fa-solid fa-paper-plane"></i> Enviar
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectStageForPreview(stageId) {
+      const st = activeStages.find(s => s.id === stageId) || activeStages[0];
+      if (!st) return;
+      selectedStage = st;
+
+      const lbl = document.getElementById('lbl-selected-stage-name');
+      if (lbl) lbl.textContent = `${st.stage_order}. ${st.stage_name}`;
+
+      const tenantName = document.getElementById('cat-tenant-name')?.value || (activeTenant ? activeTenant.tenant_name : 'Crematorio San Roque');
+      const clientName = selectedClient ? selectedClient.client_name : '{cliente}';
+      const petName = selectedClient ? selectedClient.pet_name : '[nombre mascota]';
+      const trackingCode = selectedClient ? selectedClient.tracking_code : '{codigo}';
+      const nowDt = new Date();
+      const horaFechaStr = `${nowDt.toTimeString().slice(0,5)} hrs del ${nowDt.toLocaleDateString('es-CL')}`;
+
+      let preview = st.message_template
+        .replace(/\{cliente\}|\[cliente\]|\[nombre cliente\]/gi, clientName)
+        .replace(/\{mascota\}|\[mascota\]|\[nombre mascota\]|\{nombre_mascota\}/gi, petName)
+        .replace(/\{tenant_name\}|\[tenant_name\]|\[nombre de empresa\]|\{nombre_empresa\}/gi, tenantName)
+        .replace(/\{codigo\}|\{codigo_orden\}|\[codigo\]/gi, trackingCode)
+        .replace(/\{etapa\}|\[etapa\]|\[fase\]|\{fase\}/gi, st.stage_name)
+        .replace(/\[hora y fecha actual\]|\{hora_fecha\}|\{fecha_hora\}/gi, horaFechaStr);
+
+      document.getElementById('custom-message').value = preview;
+      renderDynamicStageButtons();
+    }
+
+    function openStageModal(stageId = null) {
+      const modal = document.getElementById('stage-editor-modal');
+      if (stageId) {
+        const st = activeStages.find(s => s.id === stageId);
+        if (!st) return;
+        document.getElementById('edit-stage-id').value = st.id;
+        document.getElementById('edit-stage-order').value = st.stage_order;
+        document.getElementById('edit-stage-name').value = st.stage_name;
+        document.getElementById('edit-stage-code').value = st.stage_code;
+        document.getElementById('edit-stage-desc').value = st.stage_description || '';
+        document.getElementById('edit-stage-template').value = st.message_template;
+        document.getElementById('edit-stage-final').checked = st.is_final === 1;
+        document.getElementById('stage-modal-title').innerHTML = `<i class="fa-solid fa-pen text-amber-400"></i> Editar Etapa: ${st.stage_name}`;
+      } else {
+        document.getElementById('edit-stage-id').value = '';
+        document.getElementById('edit-stage-order').value = activeStages.length + 1;
+        document.getElementById('edit-stage-name').value = '';
+        document.getElementById('edit-stage-code').value = '';
+        document.getElementById('edit-stage-desc').value = '';
+        document.getElementById('edit-stage-template').value = 'Estimado/a {cliente}, le informamos desde {tenant_name} que {mascota} se encuentra en la etapa de {etapa}.';
+        document.getElementById('edit-stage-final').checked = false;
+        document.getElementById('stage-modal-title').innerHTML = '<i class="fa-solid fa-plus text-emerald-400"></i> Agregar Nueva Etapa Dinámica al Crematorio';
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function closeStageModal() {
+      document.getElementById('stage-editor-modal').classList.add('hidden');
+    }
+
+    async function saveStageEditor(e) {
+      e.preventDefault();
+      const stageId = document.getElementById('edit-stage-id').value;
+      const payload = {
+        stage_order: parseInt(document.getElementById('edit-stage-order').value) || 1,
+        stage_name: document.getElementById('edit-stage-name').value.trim(),
+        stage_code: document.getElementById('edit-stage-code').value.trim(),
+        stage_description: document.getElementById('edit-stage-desc').value.trim(),
+        message_template: document.getElementById('edit-stage-template').value.trim(),
+        is_final: document.getElementById('edit-stage-final').checked,
+        tenant_code: activeTenantCode
+      };
+
+      try {
+        const url = stageId ? `/api/stages/${stageId}` : `/api/categories/${activeCategoryKey}/stages`;
+        const method = stageId ? 'PUT' : 'POST';
+        const res = await fetch(url, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          closeStageModal();
+          await loadCategoriesAndStages(true);
+        } else {
+          alert('Error al guardar etapa: ' + (data.detail || 'Verifica los campos'));
+        }
+      } catch (err) {
+        alert('Error de conexión al guardar etapa');
+      }
+    }
+
+    async function deleteStage(stageId) {
+      if (!confirm('¿Deseas eliminar esta etapa del flujo del crematorio?')) return;
+      try {
+        const res = await fetch(`/api/stages/${stageId}`, { method: 'DELETE' });
+        if (res.ok) {
+          await loadCategoriesAndStages(true);
+        }
+      } catch (err) {
+        alert('Error al eliminar etapa');
+      }
+    }
+
+    // --- Clients & Orders ---
+    async function loadClients() {
+      try {
+        const res = await fetch('/api/clients');
+        clientsData = await res.json();
+        const select = document.getElementById('client-select');
+        select.innerHTML = '';
+
+        if (clientsData.length === 0) {
+          select.innerHTML = '<option value="">-- Sin órdenes registradas --</option>';
+          document.getElementById('active-client-panel').classList.add('hidden');
+          return;
+        }
+
+        clientsData.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.id;
+          const isOptOut = c.opted_out === 1;
+          const isBi = c.is_bidirectional === 1;
+          const stageTag = c.current_stage_name || `Fase ${c.current_phase}`;
+          const statusTag = isOptOut ? `🚫 BAJA (${c.opt_out_keyword_used || 'STOPNOT'})` : (isBi ? '🛡️ Seguro' : '⚠️ Frío');
+          opt.textContent = `${c.pet_name} (Tutor: ${c.client_name} • ${c.client_phone}) — [${stageTag}] [${statusTag}]`;
+          select.appendChild(opt);
+        });
+
+        if (selectedClient && clientsData.some(c => c.id === selectedClient.id)) {
+          select.value = selectedClient.id;
+        } else {
+          select.value = clientsData[0].id;
+        }
+        onSelectClient();
+      } catch (e) {
+        console.error('Error al cargar clientes', e);
+      }
+    }
+
+    async function createClient(e) {
+      e.preventDefault();
+      const payload = {
+        client_name: document.getElementById('client_name').value.trim(),
+        pet_name: document.getElementById('pet_name').value.trim(),
+        client_phone: document.getElementById('client_phone').value.trim(),
+        category_key: activeCategoryKey,
+        tenant_code: activeTenantCode,
+        tenant_name: document.getElementById('cat-tenant-name')?.value.trim() || 'Crematorio San Roque'
+      };
+
+      try {
+        const res = await fetch('/api/clients', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          document.getElementById('form-create-client').reset();
+          await loadClients();
+          loadLogs();
+        } else {
+          alert('Error al registrar orden');
+        }
+      } catch (e) {
+        alert('Error de conexión');
+      }
+    }
+
+    function onSelectClient() {
+      const select = document.getElementById('client-select');
+      const clientId = parseInt(select.value);
+      selectedClient = clientsData.find(c => c.id === clientId);
+
+      const panel = document.getElementById('active-client-panel');
+      if (!selectedClient) {
+        panel.classList.add('hidden');
+        return;
+      }
+
+      panel.classList.remove('hidden');
+      document.getElementById('disp-client-info').textContent = `${selectedClient.pet_name} (Tutor: ${selectedClient.client_name} • ${selectedClient.tenant_name || 'Crematorio Vinzer Pet'})`;
+      document.getElementById('disp-client-phone').textContent = selectedClient.client_phone;
+      document.getElementById('disp-tracking-code').textContent = selectedClient.tracking_code;
+      document.getElementById('disp-current-stage').textContent = selectedClient.current_stage_name || `Etapa ${selectedClient.current_phase}`;
+      document.getElementById('btn-open-tracking').href = `/tracking/${selectedClient.tracking_code}`;
+
+      // Badge de Opt-Out (STOPNOT)
+      const optBadge = document.getElementById('disp-optout-badge');
+      const btnOpt = document.getElementById('btn-toggle-optout');
+      const kw = (activeCategory && activeCategory.opt_out_keyword) || 'STOPNOT';
+
+      if (selectedClient.opted_out === 1) {
+        optBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40';
+        optBadge.innerHTML = `<i class="fa-solid fa-ban"></i> BAJA SOLICITADA (${selectedClient.opt_out_keyword_used || kw})`;
+        btnOpt.className = 'text-[11px] bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-600/30 px-2.5 py-1 rounded-lg transition inline-flex items-center gap-1';
+        btnOpt.innerHTML = '<i class="fa-solid fa-rotate-left"></i> Reactivar Avisos';
+      } else {
+        optBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30';
+        optBadge.innerHTML = `<i class="fa-solid fa-bell"></i> Suscrito (Baja: ${kw})`;
+        btnOpt.className = 'text-[11px] bg-rose-600/20 text-rose-300 border border-rose-500/30 hover:bg-rose-600/30 px-2.5 py-1 rounded-lg transition inline-flex items-center gap-1';
+        btnOpt.innerHTML = `<i class="fa-solid fa-ban"></i> Simular Baja '${kw}'`;
+      }
+
+      // Badge de Bidireccionalidad
+      const badge = document.getElementById('disp-bidirectional-badge');
+      if (selectedClient.is_bidirectional === 1) {
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        badge.innerHTML = '<i class="fa-solid fa-shield-halved"></i> Bidireccional';
+      } else {
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+        badge.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Frío';
+      }
+
+      // Enlace wa.me con la frase exacta de activación/reactivación
+      const optinText = encodeURIComponent(`Hola, Confirmo y acepto recibir notificaciones del seguimiento de mi mascota ${selectedClient.pet_name} (Código: ${selectedClient.tracking_code})`);
+      document.getElementById('btn-wa-me').href = `https://wa.me/{{ bot_phone }}?text=${optinText}`;
+
+      syncMediaTargetInputsWithClient(selectedClient.client_phone);
+
+      // Seleccionar etapa actual o primera etapa
+      const matchStage = activeStages.find(s => s.stage_code === selectedClient.current_stage_code || s.stage_order === selectedClient.current_phase) || activeStages[0];
+      if (matchStage) {
+        selectStageForPreview(matchStage.id);
+      }
+    }
+
+    async function toggleClientOptOut() {
+      if (!selectedClient) return;
+      const isCurrentlyOptedOut = selectedClient.opted_out === 1;
+      const kw = document.getElementById('cat-optout-keyword')?.value.trim().toUpperCase() || 'STOPNOT';
+      const url = isCurrentlyOptedOut
+        ? `/api/contacts/${selectedClient.client_phone}/opt-in`
+        : `/api/contacts/${selectedClient.client_phone}/opt-out?keyword=${encodeURIComponent(kw)}`;
+
+      try {
+        const res = await fetch(url, { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+          await loadClients();
+          loadLogs();
+        }
+      } catch (e) {
+        alert('Error al cambiar estado de baja');
+      }
+    }
+
+    async function dispatchSelectedStage() {
+      if (!selectedStage) {
+        alert('Selecciona primero una etapa');
+        return;
+      }
+      await triggerDynamicStage(selectedStage.id);
+    }
+
+    async function triggerDynamicStage(stageId) {
+      if (!selectedClient) return;
+      selectStageForPreview(stageId);
+      const customText = document.getElementById('custom-message').value;
+      const tenantName = document.getElementById('cat-tenant-name')?.value.trim();
+
+      try {
+        const res = await fetch(`/api/clients/${selectedClient.id}/stage/${stageId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            custom_message: customText,
+            stage_id: stageId,
+            tenant_name: tenantName
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          await loadClients();
+          loadLogs();
+        } else {
+          alert('⚠️ ' + (data.error || 'Verifica la conexión'));
+          loadLogs();
+        }
+      } catch (e) {
+        alert('Error al despachar etapa dinámica');
+      }
+    }
+
+    async function triggerReview() {
+      if (!selectedClient) return;
+      try {
+        const res = await fetch(`/api/clients/${selectedClient.id}/review`, { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+          alert('¡Solicitud de reseña despachada con link rastreado!');
+          loadLogs();
+        } else {
+          alert('Error: ' + (data.error || 'Error al enviar'));
+          loadLogs();
+        }
+      } catch (e) {
+        alert('Error de conexión');
+      }
+    }
+
+    // --- Laboratorio Multimedia (Origen & Destino por cada Card) ---
+    function getCardRouting(type) {
+      const fromEl = document.getElementById(`media-from-${type}`);
+      const toEl = document.getElementById(`media-to-${type}`);
+      const fromInstance = fromEl ? fromEl.value.trim() : '';
+      let toPhone = toEl ? toEl.value.trim() : '';
+
+      if (!toPhone && selectedClient) {
+        toPhone = selectedClient.client_phone;
+        if (toEl) toEl.value = toPhone;
+      }
+
+      if (!toPhone) {
+        alert('Por favor ingresa el número de WhatsApp destino en la tarjeta antes de enviar.');
+        if (toEl) toEl.focus();
+        return null;
+      }
+      return { from_instance: fromInstance, phone: toPhone };
+    }
+
+    async function sendSampleAudio() {
+      const route = getCardRouting('audio');
+      if (!route) return;
+      try {
+        const res = await fetch('/api/media/audio', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(route)
+        });
+        const data = await res.json();
+        alert(data.success ? `¡Nota de voz PTT enviada desde [${data.from_instance}] hacia [${data.to_phone}]!` : 'Error al enviar audio');
+        loadLogs();
+      } catch (e) { alert('Error de conexión'); }
+    }
+
+    async function sendSampleImage() {
+      const route = getCardRouting('image');
+      if (!route) return;
+      const captionEl = document.getElementById('media-caption-image');
+      const caption = captionEl ? captionEl.value.trim() : '{Homenaje en memoria|Un hermoso recuerdo|Tarjeta conmemorativa} 🕊️';
+      try {
+        const res = await fetch('/api/media/image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...route, caption })
+        });
+        const data = await res.json();
+        alert(data.success ? `¡Imagen enviada desde [${data.from_instance}] hacia [${data.to_phone}]!` : 'Error al enviar imagen');
+        loadLogs();
+      } catch (e) { alert('Error de conexión'); }
+    }
+
+    async function sendSampleVideo() {
+      const route = getCardRouting('video');
+      if (!route) return;
+      const captionEl = document.getElementById('media-caption-video');
+      const caption = captionEl ? captionEl.value.trim() : '{Registro de homenaje|Cápsula audiovisual de despedida} ✨';
+      try {
+        const res = await fetch('/api/media/video', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...route, caption })
+        });
+        const data = await res.json();
+        alert(data.success ? `¡Video MP4 enviado desde [${data.from_instance}] hacia [${data.to_phone}]!` : 'Error al enviar video');
+        loadLogs();
+      } catch (e) { alert('Error de conexión'); }
+    }
+
+    async function sendSamplePDF() {
+      const route = getCardRouting('pdf');
+      if (!route) return;
+      try {
+        const res = await fetch('/api/media/pdf', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(route)
+        });
+        const data = await res.json();
+        alert(data.success ? `¡Certificado PDF enviado desde [${data.from_instance}] hacia [${data.to_phone}]!` : 'Error al enviar PDF');
+        loadLogs();
+      } catch (e) { alert('Error de conexión'); }
+    }
+
+    async function sendSampleContact() {
+      const route = getCardRouting('contact');
+      if (!route) return;
+      try {
+        const res = await fetch('/api/media/contact', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(route)
+        });
+        const data = await res.json();
+        alert(data.success ? `¡Ficha vCard enviada desde [${data.from_instance}] hacia [${data.to_phone}]!` : 'Error al enviar contacto');
+        loadLogs();
+      } catch (e) { alert('Error de conexión'); }
+    }
+
+    async function sendSamplePoll() {
+      const route = getCardRouting('poll');
+      if (!route) return;
+      try {
+        const res = await fetch('/api/media/poll', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(route)
+        });
+        const data = await res.json();
+        alert(data.success ? `¡Encuesta interactiva enviada desde [${data.from_instance}] hacia [${data.to_phone}]!` : 'Error al enviar encuesta');
+        loadLogs();
+      } catch (e) { alert('Error de conexión'); }
+    }
+
+    // --- Gestor de Grupos ---
+    async function loadGroups() {
+      try {
+        const res = await fetch('/api/groups');
+        const groups = await res.json();
+        const container = document.getElementById('groups-container');
+
+        if (groups.length === 0) {
+          container.innerHTML = '<div class="text-xs text-slate-500 text-center py-6">No hay grupos registrados aún.</div>';
+          return;
+        }
+
+        container.innerHTML = groups.map(g => `
+          <div class="bg-slate-900 rounded-xl p-3 border border-slate-700 text-xs space-y-1.5 cursor-pointer hover:border-amber-500/50 transition" onclick="selectGroup('${g.group_jid}')">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-white flex items-center gap-1.5">
+                <i class="fa-solid fa-users text-sky-400"></i> ${g.subject}
+              </span>
+              <span class="text-[10px] text-slate-400 font-mono">${g.created_at}</span>
+            </div>
+            <div class="text-[11px] text-slate-400">JID: <code class="text-slate-300 font-mono">${g.group_jid}</code></div>
+            ${g.invite_url ? `
+              <div class="pt-1 border-t border-slate-800 flex items-center justify-between">
+                <span class="text-[10px] text-emerald-400 font-semibold"><i class="fa-solid fa-shield-check"></i> Enlace Seguro:</span>
+                <a href="${g.invite_url}" target="_blank" class="text-[10px] text-sky-400 hover:underline font-mono truncate max-w-[250px]">${g.invite_url}</a>
+              </div>
+            ` : ''}
+          </div>
+        `).join('');
+      } catch (e) {
+        console.error('Error al cargar grupos', e);
+      }
+    }
+
+    function selectGroup(jid) {
+      selectedGroupJid = jid;
+      alert(`Grupo seleccionado: ${jid}`);
+    }
+
+    async function createGroup(e) {
+      e.preventDefault();
+      const subject = document.getElementById('group_subject').value.trim();
+      const desc = document.getElementById('group_desc').value.trim();
+      const rawParts = document.getElementById('group_participants').value;
+      const participants = rawParts.split(',').map(p => p.trim()).filter(Boolean);
+
+      try {
+        const res = await fetch('/api/groups', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subject, description: desc, participants })
+        });
+        const data = await res.json();
+        if (data.success) {
+          document.getElementById('form-create-group').reset();
+          await loadGroups();
+          alert('¡Grupo creado exitosamente en WhatsApp!');
+        } else {
+          alert('Error al crear grupo');
+        }
+      } catch (e) {
+        alert('Error de conexión');
+      }
+    }
+
+    async function sendGroupAlert() {
+      if (!selectedGroupJid) {
+        alert('Por favor selecciona primero un grupo de la lista haciendo clic sobre él');
+        return;
+      }
+      const message = document.getElementById('group-alert-msg').value.trim();
+      if (!message) return;
+
+      try {
+        const res = await fetch('/api/groups/alert', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ group_jid: selectedGroupJid, message })
+        });
+        const data = await res.json();
+        if (data.success) {
+          document.getElementById('group-alert-msg').value = '';
+          alert('¡Alerta enviada al grupo!');
+          loadLogs();
+        } else {
+          alert('Error al enviar alerta');
+        }
+      } catch (e) { alert('Error de conexión'); }
+    }
+
+    // --- Bitácora Forense ---
+    async function loadLogs() {
+      try {
+        const res = await fetch('/api/logs');
+        const logs = await res.json();
+        const container = document.getElementById('logs-container');
+
+        if (logs.length === 0) {
+          container.innerHTML = '<div class="text-xs text-slate-500 text-center py-8">Aún no hay registros forenses.</div>';
+          return;
+        }
+
+        container.innerHTML = logs.map(l => {
+          const isSent = l.status === 'sent';
+          const isReview = l.click_token !== null;
+          const hasClicked = !!l.clicked_at;
+          const isBi = l.is_bidirectional === 1;
+
+          const typeIcons = {
+            'text': '<i class="fa-solid fa-font text-sky-400"></i> Texto',
+            'audio': '<i class="fa-solid fa-microphone text-sky-400"></i> Nota de Voz PTT',
+            'image': '<i class="fa-solid fa-image text-amber-400"></i> Imagen',
+            'video': '<i class="fa-solid fa-video text-rose-400"></i> Video',
+            'pdf': '<i class="fa-solid fa-file-pdf text-red-400"></i> PDF',
+            'contact': '<i class="fa-solid fa-address-card text-emerald-400"></i> Contacto vCard',
+            'poll': '<i class="fa-solid fa-square-poll-vertical text-indigo-400"></i> Encuesta',
+            'reaction': '<i class="fa-solid fa-heart text-rose-400"></i> Reacción Emoji',
+            'group_alert': '<i class="fa-solid fa-bullhorn text-amber-400"></i> Alerta de Grupo'
+          };
+
+          return `
+            <div class="bg-slate-900/90 rounded-xl p-3 border border-slate-700/80 text-xs space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-white flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full ${isSent ? 'bg-emerald-400' : 'bg-rose-400'}"></span>
+                  ${typeIcons[l.message_type] || l.message_type}
+                  <span class="text-[10px] text-slate-400 font-mono">(${l.delay_applied_ms}ms delay)</span>
+                </span>
+                <span class="text-[10px] text-slate-400">${l.created_at}</span>
+              </div>
+              <div class="text-slate-300 font-mono text-[11px] flex items-center justify-between">
+                <span>Destino: ${l.recipient}</span>
+                ${isBi ? `
+                  <span class="bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded text-[10px]">
+                    <i class="fa-solid fa-shield-halved"></i> Bidireccional
+                  </span>
+                ` : `
+                  <span class="bg-slate-800 text-slate-400 border border-slate-700 px-1.5 py-0.5 rounded text-[10px]">
+                    Frío
+                  </span>
+                `}
+              </div>
+              <div class="text-slate-400 text-[11px] italic line-clamp-2">
+                "${l.spintax_variation || '-'}"
+              </div>
+              ${isReview ? `
+                <div class="pt-1 border-t border-slate-800 flex items-center justify-between">
+                  <span class="text-[10px] text-slate-400">Clic en Enlace de Reseña:</span>
+                  ${hasClicked ? `
+                    <span class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full text-[10px] font-semibold flex items-center gap-1">
+                      <i class="fa-solid fa-check-double"></i> Clic detectado a las ${l.clicked_at}
+                    </span>
+                  ` : `
+                    <span class="bg-slate-800 text-slate-400 border border-slate-700 px-2 py-0.5 rounded-full text-[10px]">
+                      Sin clics aún
+                    </span>
+                  `}
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+      } catch (e) {
+        console.error('Error al cargar logs', e);
+      }
+    }
+
+    // Init
+    window.addEventListener('DOMContentLoaded', async () => {
+      checkEngineVersion(false);
+      checkActiveAlerts();
+      checkConnectionStatus();
+      loadInstances();
+      await loadCategoriesAndStages(false);
+      loadClients();
+      loadChatsList(true);
+      loadGroups();
+      loadLogs();
+
+      pollInterval = setInterval(() => {
+        checkActiveAlerts();
+        checkConnectionStatus();
+        loadLogs();
+        const chatSection = document.getElementById('tab-chat');
+        if (chatSection && !chatSection.classList.contains('hidden')) {
+          loadChatsList(false);
+          if (activeChatPhone) {
+            refreshCurrentChat(false);
+          }
+        }
+      }, 3000);
+    });
+  </script>
+</body>
+</html>

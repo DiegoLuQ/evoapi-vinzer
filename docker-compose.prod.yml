@@ -1,0 +1,189 @@
+# =============================================================================
+#  EvoAPI (Evolution API + Gateway B2B) — Despliegue en VPS (8 GB)
+#  - Postgres y Redis PROPIOS (evoapi_postgres / evoapi_redis): no comparte base
+#    ni caché con Vinzer.
+#  - evo_internal: red privada de este stack (evolution, gateway, postgres, redis).
+#    No es `internal: true` porque Evolution necesita salir a Internet (WhatsApp).
+#  - web (vinzer_network): la red del reverse-proxy. Por ella se publica el gateway
+#    con SSL y el gateway alcanza al backend de Vinzer (http://vinzer_backend:8000).
+# =============================================================================
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # --- POSTGRESQL propio de EvoAPI (bases: saas_crm = gateway, evolution_api = motor) ---
+  evoapi-postgres:
+    image: postgres:16-alpine
+    container_name: evoapi_postgres
+    restart: always
+    logging: *default-logging
+    mem_limit: 1g
+    command: >
+      postgres
+      -c shared_buffers=256MB
+      -c effective_cache_size=768MB
+      -c work_mem=4MB
+      -c maintenance_work_mem=64MB
+      -c max_connections=60
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB:-saas_crm}
+      - POSTGRES_EVO_DB=${POSTGRES_EVO_DB:-evolution_api}
+      - PGDATA=/var/lib/postgresql/data/pgdata
+    volumes:
+      - evoapi_postgres_data:/var/lib/postgresql/data
+      # Crea la base de Evolution la primera vez (solo con el volumen vacío).
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB:-saas_crm}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - evo_internal
+
+  # --- REDIS propio (caché de instancias de Evolution) ---
+  evoapi-redis:
+    image: redis:7-alpine
+    container_name: evoapi_redis
+    restart: always
+    logging: *default-logging
+    mem_limit: 256m
+    # Sin persistencia a disco: es caché (la fuente de verdad está en Postgres).
+    command: redis-server --maxmemory 192mb --maxmemory-policy allkeys-lru --save "" --appendonly no
+    expose:
+      - "6379"
+    networks:
+      - evo_internal
+
+  # --- Motor WhatsApp (privado: NO se expone a Internet) ---
+  evolution-api:
+    image: evoapicloud/evolution-api:v2.3.7
+    container_name: evolution_api
+    restart: always
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 256M
+    environment:
+      - SERVER_TYPE=http
+      - SERVER_PORT=8085
+      - SERVER_URL=http://evolution-api:8085
+      - CORS_ORIGIN=*
+      - CORS_METHODS=GET,POST,PUT,DELETE
+      - CORS_CREDENTIALS=true
+
+      # Tope de heap Node.js (deja margen bajo el límite de 1 GB del contenedor)
+      - NODE_OPTIONS=--max-old-space-size=768
+
+      # Autenticación Global de Evolution API
+      - AUTHENTICATION_TYPE=apikey
+      - AUTHENTICATION_API_KEY=${EVOLUTION_API_KEY}
+      - AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES=true
+
+      # Base propia (evoapi_postgres)
+      - DATABASE_ENABLED=true
+      - DATABASE_PROVIDER=postgresql
+      - DATABASE_CONNECTION_URI=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@evoapi_postgres:5432/${POSTGRES_EVO_DB:-evolution_api}?schema=public
+      - DATABASE_CONNECTION_CLIENT_NAME=evolution_prod
+      - DATABASE_SAVE_DATA_INSTANCE=true
+      - DATABASE_SAVE_DATA_NEW_MESSAGE=false
+      - DATABASE_SAVE_MESSAGE_UPDATE=false
+      - DATABASE_SAVE_DATA_CONTACTS=false
+      - DATABASE_SAVE_DATA_CHATS=false
+      - DATABASE_SAVE_DATA_HISTORIC=false
+
+      # Caché en Redis propio
+      - CACHE_LOCAL_ENABLED=false
+      - CACHE_REDIS_ENABLED=true
+      - CACHE_REDIS_URI=redis://evoapi_redis:6379/0
+      - CACHE_REDIS_PREFIX_KEY=evolution
+      - CACHE_REDIS_SAVE_INSTANCES=true
+      - CACHE_REDIS_TTL=86400
+
+      # Identificador Baileys (actualizar la versión cuando WhatsApp Web la deje obsoleta)
+      - CONFIG_SESSION_PHONE_CLIENT=Chrome
+      - CONFIG_SESSION_PHONE_NAME=Chrome
+      - CONFIG_SESSION_PHONE_VERSION=2.3000.1028355510
+
+      # Sin Base64 en webhooks para ahorrar RAM y ancho de banda
+      - WEBHOOK_BASE64=false
+
+      # Desactivar módulos que no se usan
+      - TYPEBOT_ENABLED=false
+      - CHATWOOT_ENABLED=false
+      - OPENAI_ENABLED=false
+      - DIFY_ENABLED=false
+      - RABBITMQ_ENABLED=false
+      - SQS_ENABLED=false
+      - WEBSOCKET_ENABLED=false
+    volumes:
+      - evolution_instances:/evolution/instances
+    depends_on:
+      evoapi-postgres:
+        condition: service_healthy
+      evoapi-redis:
+        condition: service_started
+    networks:
+      - evo_internal
+
+  # --- Panel Web & Gateway B2B (único punto expuesto vía nginx-proxy con SSL) ---
+  evoapi-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: evoapi_gateway_prod
+    restart: always
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 128M
+    env_file:
+      - .env.prod
+    environment:
+      - PORT=8001
+      - HOST=0.0.0.0
+      - EVOLUTION_API_URL=http://evolution-api:8085
+      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@evoapi_postgres:5432/${POSTGRES_DB:-saas_crm}
+      - DB_POOL_MAXCONN=10
+      - GATEWAY_INTERNAL_URL=http://evoapi_gateway_prod:8001
+      - VIRTUAL_HOST=${GATEWAY_DOMAIN:-gateway-evoapi.vinzer.cl}
+      - VIRTUAL_PORT=8001
+      - LETSENCRYPT_HOST=${GATEWAY_DOMAIN:-gateway-evoapi.vinzer.cl}
+      - LETSENCRYPT_EMAIL=${ADMIN_ALERT_EMAIL}
+    depends_on:
+      evoapi-postgres:
+        condition: service_healthy
+      evolution-api:
+        condition: service_started
+    networks:
+      - web
+      - evo_internal
+
+volumes:
+  evolution_instances:
+    name: evolution_instances_data
+  evoapi_postgres_data:
+    name: evoapi_postgres_data
+
+networks:
+  web:
+    external: true
+    name: ${EXTERNAL_NETWORK:-vinzer_network}
+  evo_internal:
+    name: evoapi_internal
+    driver: bridge

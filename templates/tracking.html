@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Seguimiento de Servicio — {{ order.pet_name }}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans flex flex-col items-center justify-start p-4 sm:p-6">
+
+  <div class="w-full max-w-lg space-y-6">
+
+    <!-- Card Principal de Encabezado -->
+    <div class="bg-gradient-to-br from-slate-900 to-slate-800 border border-slate-700/80 rounded-3xl p-6 shadow-2xl text-center relative overflow-hidden">
+      <div class="absolute -top-12 -right-12 w-32 h-32 bg-sky-500/10 rounded-full blur-2xl pointer-events-none"></div>
+
+      <div class="w-16 h-16 mx-auto rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 text-3xl mb-3 shadow-inner">
+        <i class="fa-solid fa-paw"></i>
+      </div>
+
+      <span class="text-xs uppercase font-bold tracking-widest text-slate-400 bg-slate-800/80 px-3 py-1 rounded-full border border-slate-700">
+        {{ order.tenant_name or 'Crematorio de Mascotas' }} • Seguimiento en Vivo
+      </span>
+
+      <h1 class="text-2xl sm:text-3xl font-extrabold text-white mt-3">
+        {{ order.pet_name }}
+      </h1>
+      <p class="text-sm text-slate-300 mt-1">
+        Tutor: <span class="font-semibold text-white">{{ order.client_name }}</span>
+      </p>
+      {% if order.current_stage_name %}
+      <div class="mt-2 inline-flex items-center gap-1.5 text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-3 py-1 rounded-full font-semibold">
+        <i class="fa-solid fa-circle-dot"></i> Etapa Actual: {{ order.current_stage_name }}
+      </div>
+      {% endif %}
+
+      <div class="mt-4 pt-4 border-t border-slate-800 flex items-center justify-center gap-4 text-xs text-slate-400">
+        <span>Código: <strong class="text-amber-400 font-mono">{{ order.tracking_code }}</strong></span>
+        <span>•</span>
+        <button onclick="window.location.reload()" class="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1">
+          <i class="fa-solid fa-arrows-rotate"></i> Actualizar
+        </button>
+      </div>
+    </div>
+
+    <!-- TARJETA DE CONFIRMACIÓN / BOTÓN WA.ME (EL ESCUDO BIDIRECCIONAL) -->
+    <div class="bg-gradient-to-r from-emerald-950/40 to-slate-900 border border-emerald-500/30 rounded-3xl p-5 shadow-lg space-y-3">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl shrink-0 border border-emerald-500/30">
+          <i class="fa-brands fa-whatsapp"></i>
+        </div>
+        <div class="space-y-1">
+          <h2 class="text-sm font-bold text-white flex items-center gap-1.5">
+            ¿Deseas recibir avisos en tu WhatsApp?
+            <span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-500/30 font-medium">Recomendado</span>
+          </h2>
+          <p class="text-xs text-slate-300">
+            Toca el botón para confirmar con un mensaje rápido. Esto activa el canal seguro de notificaciones automáticas para cada etapa de {{ order.pet_name }}.
+          </p>
+        </div>
+      </div>
+      <div>
+        <a href="{{ wa_me_url }}" target="_blank" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs py-3 px-4 rounded-xl transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/30">
+          <i class="fa-brands fa-whatsapp text-base"></i>
+          <span>Confirmar y Activar Notificaciones por WhatsApp</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Progreso Visual en Etapas Dinámicas del Crematorio -->
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl space-y-6">
+      <h2 class="text-sm font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+        <i class="fa-solid fa-list-check text-sky-400"></i> Etapas del Procedimiento ({{ stages|length }} Etapas)
+      </h2>
+
+      <!-- Lista Dinámica de Etapas -->
+      <div class="relative pl-6 space-y-8 before:absolute before:left-3 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-800">
+        {% for st in stages %}
+        <div class="relative">
+          <div class="absolute -left-6 top-0.5 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold {{ 'bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/30' if st.is_reached else 'bg-slate-800 text-slate-500' }}">
+            {% if st.completed_at %}<i class="fa-solid fa-check"></i>{% else %}{{ st.stage_order }}{% endif %}
+          </div>
+          <div class="pl-3">
+            <h3 class="text-sm font-bold {{ 'text-emerald-400 font-extrabold' if st.is_final and st.is_reached else ('text-white' if st.is_reached else 'text-slate-500') }}">
+              Etapa {{ st.stage_order }}: {{ st.stage_name }}
+            </h3>
+            <p class="text-xs text-slate-400 mt-0.5">{{ st.stage_description or 'Etapa oficial del servicio.' }}</p>
+            {% if st.completed_at %}
+              <span class="inline-block mt-1 text-[10px] text-emerald-400 font-mono"><i class="fa-regular fa-clock"></i> {{ st.completed_at }}</span>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      {% if order.is_completed %}
+      <div class="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 text-center space-y-1">
+        <div class="text-emerald-400 font-bold text-sm flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-circle-check"></i> Servicio Concluido con Éxito
+        </div>
+        <p class="text-xs text-emerald-200/70">Agradecemos profundamente tu confianza en nuestro equipo.</p>
+      </div>
+      {% endif %}
+
+    </div>
+
+    <div class="text-center text-xs text-slate-500">
+      Plataforma de Notificaciones & Seguimiento en Vivo
+    </div>
+
+  </div>
+
+</body>
+</html>

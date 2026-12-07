@@ -1,0 +1,57 @@
+# ==========================================================
+# REGLAS DE SEGURIDAD GIT: BLOQUEO TOTAL DE ARCHIVOS SENSIBLES
+# ==========================================================
+
+# 1. Bloqueo de TODOS los archivos Markdown (.md y .MD) y carpeta docs
+*.md
+*.MD
+docs/
+docs/**
+
+# 2. Bloqueo total de TODOS los archivos de entorno (.env) excepto plantillas vacías
+.env
+.env*
+*.env
+!.env.example
+!.env.production.example
+
+# 3. Scripts con credenciales locales o temporales
+migrate_to_postgres.py
+
+# 4. Bases de datos locales SQLite
+*.db
+*.sqlite
+*.sqlite3
+
+# 5. Archivos de registro y logs
+*.log
+
+# 6. Entornos virtuales y caché de Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+
+# 7. Volúmenes locales de Docker y backups
+redis_data/
+evolution_instances/
+*.bak
+*.backup
+*.tmp
+
+# 8. Carpeta local de infraestructura VPS (contiene .env con secretos)
+DOCKERS/
+DOCKERS/**
+
+
+# 9. Volcados SQL (pueden contener datos personales y claves)
+*.sql
+*.dump
+
+# 10. Llaves privadas
+*.pem
+*.key
+id_rsa*
+id_ed25519*
