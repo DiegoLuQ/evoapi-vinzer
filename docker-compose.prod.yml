@@ -66,7 +66,7 @@ services:
 
   # --- Motor WhatsApp (privado: NO se expone a Internet) ---
   evolution-api:
-    image: evoapicloud/evolution-api:v2.3.7
+    image: evoapicloud/evolution-api:v2.3.8
     container_name: evolution_api
     restart: always
     logging: *default-logging

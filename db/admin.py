@@ -363,3 +363,15 @@ def authenticate_dashboard_user(username: str, plain_password: str) -> Optional[
         }
     return None
 
+def update_dashboard_user_password(username: str, new_password: str) -> None:
+    """Guarda el hash de la nueva contraseña de un usuario del panel."""
+    conn = get_db()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE dashboard_users SET password_hash = ?, updated_at = ? WHERE username = ?",
+            (hash_password(new_password), now_santiago_iso(), username)
+        )
+        conn.commit()
+    finally:
+        conn.close()

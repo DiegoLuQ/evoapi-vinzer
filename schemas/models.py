@@ -15,6 +15,11 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+
 # ==============================================================================
 # 2. Contrato B2B /v1/ Vinzer SaaS
 # ==============================================================================

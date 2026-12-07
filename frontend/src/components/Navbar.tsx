@@ -2,9 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Key, Server, Building2, MessageSquare, History, Shield, Database,
   ShieldCheck, ArrowLeft, ArrowUpCircle, Download, LogOut, Megaphone,
-  Cpu, Settings, Menu, X, ChevronDown, ChevronRight
+  Cpu, Settings, Menu, X, ChevronDown, ChevronRight, KeyRound
 } from 'lucide-react';
 import { WhitelistModal } from './WhitelistModal';
+import { ChangePasswordModal } from './ChangePasswordModal';
 import { api } from '../services/api';
 import type { ApiClient } from '../types';
 
@@ -34,6 +35,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onLogout,
 }) => {
   const [whitelistOpen, setWhitelistOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [systemMenuOpen, setSystemMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [downloadingBackup, setDownloadingBackup] = useState(false);
@@ -217,15 +219,32 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <Download className={`w-3.5 h-3.5 text-sky-400 ${downloadingBackup ? 'animate-bounce' : ''}`} />
                   {downloadingBackup ? 'Generando respaldo...' : 'Descargar Backup SQL'}
                 </button>
+
+                <button
+                  onClick={() => {
+                    setSystemMenuOpen(false);
+                    setPasswordOpen(true);
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl text-xs text-slate-200 hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+                  Cambiar contraseña
+                </button>
               </div>
             )}
           </div>
 
           {/* Usuario */}
-          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs font-mono text-slate-300">
+          <button
+            type="button"
+            onClick={() => setPasswordOpen(true)}
+            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-xs font-mono text-slate-300 transition cursor-pointer"
+            title="Cambiar contraseña"
+          >
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
             <span className="font-semibold text-white">{currentUser?.username || 'admin'}</span>
-          </div>
+            <KeyRound className="w-3 h-3 text-slate-500" />
+          </button>
 
           {onLogout && (
             <button
@@ -333,6 +352,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       )}
 
       <WhitelistModal isOpen={whitelistOpen} onClose={() => setWhitelistOpen(false)} />
+      {passwordOpen && <ChangePasswordModal username={currentUser?.username || 'admin'} onClose={() => setPasswordOpen(false)} />}
     </header>
   );
 };

@@ -61,7 +61,7 @@ from db.admin import (
     update_api_client, delete_api_client,
     get_whitelist_numbers, add_whitelist_number, remove_whitelist_number, toggle_whitelist_number,
     is_phone_whitelisted, update_account_channel, toggle_account_environment,
-    hash_password, verify_password, get_dashboard_user_by_username, authenticate_dashboard_user
+    hash_password, verify_password, get_dashboard_user_by_username, update_dashboard_user_password, authenticate_dashboard_user
 )
 
 from db.broadcast import (

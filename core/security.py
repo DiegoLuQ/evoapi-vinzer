@@ -3,6 +3,8 @@ Módulo de Seguridad, Autenticación y Autorización de EvoAPI Gateway.
 Gestiona JWT para el Dashboard, API Keys Bearer para Vinzer B2B y Rate Limiting.
 """
 import os
+import hmac
+import hashlib
 import secrets
 import asyncio
 from datetime import datetime, timedelta
@@ -13,6 +15,7 @@ from env_required import require_env
 from database import (
     get_api_client_by_api_key,
     get_api_client_by_admin_key,
+    get_dashboard_user_by_username,
 )
 
 JWT_SECRET_KEY = require_env("JWT_SECRET_KEY")
@@ -38,6 +41,22 @@ V1_FAILED_ERROR_CODES = {
 }
 
 
+def password_fingerprint(password_hash: str) -> str:
+    """Huella del hash vigente. Va en el JWT para invalidar las sesiones al cambiar la contraseña."""
+    return hmac.new(JWT_SECRET_KEY.encode("utf-8"), password_hash.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+
+
+def create_dashboard_token(username: str) -> str:
+    """Genera el JWT de sesión de un usuario del panel, ligado a su contraseña actual."""
+    user = get_dashboard_user_by_username(username)
+    return create_access_token({
+        "sub": user["username"],
+        "role": user["role"],
+        "id": user["id"],
+        "pwd": password_fingerprint(user["password_hash"])
+    })
+
+
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     """Genera un JWT para el dashboard administrativo."""
     to_encode = data.copy()
@@ -52,9 +71,12 @@ def verify_access_token(token: str) -> Optional[dict]:
         return None
     try:
         payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
-        return payload
     except Exception:
         return None
+    user = get_dashboard_user_by_username(str(payload.get("sub") or ""))
+    if not user or not hmac.compare_digest(str(payload.get("pwd") or ""), password_fingerprint(user["password_hash"])):
+        return None
+    return payload
 
 
 def get_current_dashboard_user(

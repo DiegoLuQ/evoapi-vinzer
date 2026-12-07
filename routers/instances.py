@@ -2,6 +2,7 @@
 Router de Vistas Públicas, Sesiones WhatsApp, Categorías, Etapas y Sandbox CRM.
 """
 import os
+import shutil
 import re
 import json
 import time
@@ -235,12 +236,16 @@ async def simulate_protocol_outage_test(payload: SimulateDisconnectRequest):
 @router.get("/api/engine/version-check")
 async def check_engine_version(force: bool = False):
     """Consulta la versión actual del motor Evolution API y verifica en GitHub si hay nuevas versiones (Escenario 1)."""
-    return await evo_client.check_github_releases(force_refresh=force)
+    info = await evo_client.check_github_releases(force_refresh=force)
+    # En producción el gateway corre sin acceso a Docker: el motor se actualiza desde el servidor.
+    return {**info, "can_self_update": shutil.which("docker") is not None}
 
 @router.post("/api/engine/update")
 async def trigger_engine_update():
     """Ejecuta docker compose pull y docker compose up -d para actualizar Evolution API."""
     import subprocess
+    if shutil.which("docker") is None:
+        raise HTTPException(status_code=409, detail="El motor se actualiza desde el servidor, cambiando su versión en docker-compose.prod.yml.")
     try:
         proc = subprocess.run(
             ["docker", "compose", "pull"],

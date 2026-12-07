@@ -186,6 +186,19 @@ export const api = {
     return res.json();
   },
 
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const res = await fetch('/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(typeof data.detail === 'string' ? data.detail : 'No se pudo cambiar la contraseña.');
+    }
+    localStorage.setItem('evoapi_token', data.token);
+  },
+
   // --- Health, Sessions & Alerts ---
   async getHealth() {
     const res = await fetch('/v1/health');

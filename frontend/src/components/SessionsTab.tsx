@@ -214,7 +214,7 @@ export const SessionsTab: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
-            {engineInfo?.update_available ? (
+            {engineInfo?.update_available && engineInfo.can_self_update ? (
               <button
                 onClick={handleUpdateEngine}
                 disabled={updatingEngine}
@@ -248,6 +248,9 @@ export const SessionsTab: React.FC = () => {
               <p className="text-slate-300 text-[11px] leading-relaxed">
                 {engineInfo.notes_snippet || 'Correcciones críticas de Baileys para recepción de stanzas de WhatsApp y mejoras de estabilidad.'}
               </p>
+              {!engineInfo.can_self_update && (
+                <p className="text-slate-400 text-[11px]">La actualización se aplica desde el servidor.</p>
+              )}
             </div>
             {engineInfo.release_url && (
               <a
