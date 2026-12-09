@@ -908,8 +908,11 @@ export const BroadcastGroupsTab: React.FC = () => {
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedGroupCode(g.group_code);
-                          const el = document.getElementById('broadcast-publisher-studio');
-                          if (el) el.scrollIntoView({ behavior: 'smooth' });
+                          setActiveSubTab('studio');
+                          setTimeout(() => {
+                            const el = document.getElementById('broadcast-publisher-studio');
+                            if (el) el.scrollIntoView({ behavior: 'smooth' });
+                          }, 50);
                         }}
                         className="text-[11px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 py-1.5 px-2.5 rounded-lg flex items-center gap-1 transition cursor-pointer"
                         title="Probar publicación manual inmediata"
