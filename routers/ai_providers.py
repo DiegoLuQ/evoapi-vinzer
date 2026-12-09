@@ -3,6 +3,7 @@ Router de Gestión de Proveedores de Inteligencia Artificial (/api/ui/ai/*)
 y Asistente de Auto-Mapeo JSON para Broadcast.
 """
 import base64
+import json
 from typing import Optional, Dict, Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -242,24 +243,33 @@ async def ui_ai_generate_push_spec(payload: AiPushSpecPayload):
         }
         reqs_md = "\n".join(f"- {item}" for item in (ai_res["data_requirements"] or [])) or "- Calcula y envía las métricas solicitadas con datos reales del día."
         publish_url = (payload.publish_url or "https://gateway-evoapi.vinzer.cl/v1/broadcast/publish").strip()
+        base_origin = publish_url.rsplit("/v1/", 1)[0] if "/v1/" in publish_url else publish_url.rstrip("/")
         api_key = (payload.api_key or "TU_API_KEY_DE_CLIENTE").strip()
 
         markdown_doc = (
             f"# Instrucción de Integración EvoAPI — {company_label}\n\n"
             f"**Objetivo:** {ai_res['summary'] or req_text}\n\n"
-            f"## 1. Endpoint y Autenticación\n"
+            f"## 1. Credenciales y Variables de Entorno (`.env`)\n"
+            f"Agrega estas variables al `.env` del backend externo (nunca las expongas en frontend):\n"
+            f"```env\n"
+            f"EVOAPI_URL={base_origin}\n"
+            f"EVOAPI_PUBLISH_URL={publish_url}\n"
+            f"EVOAPI_API_KEY={api_key}\n"
+            f"EVOAPI_GROUP_CODE={payload.group_code}\n"
+            f"```\n\n"
+            f"## 2. Endpoint y Autenticación\n"
             f"- **Método:** `POST`\n"
             f"- **URL:** `{publish_url}`\n"
             f"- **Headers obligatorios:**\n"
             f"  - `Content-Type: application/json`\n"
-            f"  - `x-api-key: {api_key}` *(guardar en variable de entorno `EVOAPI_API_KEY`, nunca hardcodear en frontend)*\n\n"
-            f"## 2. Datos que debes calcular y enviar\n"
+            f"  - `x-api-key: {api_key}` *(leer desde `EVOAPI_API_KEY`)*\n\n"
+            f"## 3. Datos que debes calcular y enviar\n"
             f"{reqs_md}\n\n"
             f"**Cuándo disparar el envío:** {ai_res['trigger_note'] or 'Al finalizar la ejecución del proceso principal.'}\n\n"
-            f"## 3. Estructura JSON exacta a enviar\n"
+            f"## 4. Estructura JSON exacta a enviar\n"
             f"Reemplaza los valores de ejemplo con los datos reales calculados en tu sistema manteniendo exactamente las mismas claves (`kpis`, `bar`, `comparison`, `donut`, `rows`):\n\n"
             f"```json\n{json.dumps(body_obj, ensure_ascii=False, indent=2)}\n```\n\n"
-            f"## 4. Reglas de Implementación\n"
+            f"## 5. Reglas de Implementación\n"
             f"1. Ejecuta esta petición HTTP desde el backend/worker al completar tu proceso (timeout recomendado: `15s`).\n"
             f"2. Envuelve la llamada en `try/except` o `try/catch` para que un fallo de red no interrumpa tu flujo principal.\n"
             f"3. Verifica `response.status === 200` y registra `dispatch.status` en logs.\n"

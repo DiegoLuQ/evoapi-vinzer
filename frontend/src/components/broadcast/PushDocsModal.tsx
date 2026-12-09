@@ -65,12 +65,20 @@ export const PushDocsModal: React.FC<PushDocsModalProps> = ({
 
 Usa esta especificación para integrar el envío automático de reportes e infografías hacia el grupo de WhatsApp **"${selectedApiGroup.subject}"** desde **${clientLabel}**.
 
-## 1. Endpoint y Autenticación
+## 1. Credenciales y Variables de Entorno (\`.env\`)
+\`\`\`env
+EVOAPI_URL=${gatewayOrigin}
+EVOAPI_PUBLISH_URL=${publishUrl}
+EVOAPI_API_KEY=${resolvedApiKey}
+EVOAPI_GROUP_CODE=${selectedApiGroup.group_code}
+\`\`\`
+
+## 2. Endpoint y Autenticación
 - **Método:** \`POST\`
 - **URL:** \`${publishUrl}\`
 - **Headers obligatorios:**
   - \`Content-Type: application/json\`
-  - \`x-api-key: ${resolvedApiKey}\` *(guardar en variable de entorno, nunca hardcodear en frontend)*
+  - \`x-api-key: ${resolvedApiKey}\` *(leer desde \`EVOAPI_API_KEY\`, nunca hardcodear en frontend)*
 
 ## 2. Datos del Canal Destino
 - **Grupo WhatsApp:** ${selectedApiGroup.subject}
