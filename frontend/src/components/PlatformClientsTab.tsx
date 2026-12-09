@@ -116,11 +116,13 @@ export const PlatformClientsTab: React.FC<PlatformClientsTabProps> = ({ onSelect
       ? `Proxy ISP Dedicado:   ${client.proxy_protocol || 'http'}://${client.proxy_host}:${client.proxy_port}`
       : `IP Servidor / Red:    201.236.24.178 (Telefónica Empresas Chile - Fibra ISP Estática Local)`;
 
+    const gatewayUrl = typeof window !== 'undefined' ? window.location.origin : 'https://gateway-evoapi.vinzer.cl';
+
     const summary = `FICHA DE INTEGRACIÓN EVOAPI
 =======================================================
 Plataforma:            ${client.name} (${client.category.toUpperCase()})
 Código Identificador:  ${client.client_code}
-URL Base EvoAPI:       http://localhost:8001
+URL Base EvoAPI:       ${gatewayUrl}
 Red / Salida ISP:      ${networkSummary}
 API Key (Uso Diario):   ${client.api_key}
 Admin Key (SuperAdmin):${client.admin_key}

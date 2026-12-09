@@ -15,6 +15,7 @@ interface EditGroupModalProps {
   onClose: () => void;
   group: any;
   accounts?: any[];
+  clients?: any[];
   onUpdated: () => void;
 }
 
@@ -23,6 +24,7 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
   onClose,
   group,
   accounts = [],
+  clients = [],
   onUpdated,
 }) => {
   const [subject, setSubject] = useState('');
@@ -53,6 +55,16 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
       a.external_ref === clientCode ||
       a.name === clientCode
   );
+  const currentClient = clients.find(
+    (c: any) =>
+      c.client_code === clientCode ||
+      c.name === clientCode
+  );
+  const hasKnownOption =
+    !clientCode ||
+    clientCode === 'global' ||
+    accounts.some((a: any) => (a.external_ref || a.account_code) === clientCode) ||
+    clients.some((c: any) => c.client_code === clientCode);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -116,7 +128,7 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1 flex items-center gap-1.5">
               <Building2 className="w-3.5 h-3.5 text-sky-400" />
-              Empresa / Crematorio Asignado (Vinzer SaaS)
+              Plataforma B2B o Empresa Asignada
             </label>
             <select
               value={clientCode}
@@ -124,19 +136,41 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
               className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-sky-300 font-semibold cursor-pointer focus:ring-2 focus:ring-sky-500/30"
             >
               <option value="">-- Sin vincular (Global / Sin empresa) --</option>
-              {accounts.map((a: any) => {
-                const name = a.tenant_name || a.name || 'Empresa sin nombre';
-                const ref = a.external_ref || a.account_code;
-                return (
-                  <option key={a.account_code} value={ref}>
-                    🐾 {name} ({ref})
-                  </option>
-                );
-              })}
+              {!hasKnownOption && (
+                <option value={clientCode}>Actual: {clientCode}</option>
+              )}
+              {clients.length > 0 && (
+                <optgroup label="Plataformas B2B Registradas">
+                  {clients.map((c: any) => (
+                    <option key={c.client_code} value={c.client_code}>
+                      🏢 {c.name} ({c.category} · {c.client_code})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {accounts.length > 0 && (
+                <optgroup label="Cuentas / Crematorios (Vinzer SaaS)">
+                  {accounts.map((a: any) => {
+                    const name = a.tenant_name || a.name || 'Empresa sin nombre';
+                    const ref = a.external_ref || a.account_code;
+                    return (
+                      <option key={a.account_code} value={ref}>
+                        🐾 {name} ({ref})
+                      </option>
+                    );
+                  })}
+                </optgroup>
+              )}
             </select>
-            {currentAccount && (
+            {(currentClient || currentAccount) && (
               <p className="text-[11px] text-emerald-400 mt-1 flex items-center gap-1">
-                ✓ Vinculado a: <strong>{currentAccount.tenant_name || currentAccount.name}</strong> (Ref: {currentAccount.external_ref})
+                ✓ Vinculado a:{' '}
+                <strong>
+                  {currentClient
+                    ? currentClient.name
+                    : currentAccount.tenant_name || currentAccount.name}
+                </strong>{' '}
+                (Código: {currentClient ? currentClient.client_code : currentAccount.external_ref})
               </p>
             )}
           </div>

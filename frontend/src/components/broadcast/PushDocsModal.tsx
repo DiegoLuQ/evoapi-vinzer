@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { Code, Globe, Check, Layers, Terminal, Copy, FileText, Zap, RefreshCw, Play, CheckCircle2 } from 'lucide-react';
-import type { BroadcastGroup } from '../../types';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Code, Globe, Check, Layers, Terminal, Copy, FileText, Zap, RefreshCw, Play, CheckCircle2, Bot, Download, Key } from 'lucide-react';
+import type { BroadcastGroup, ApiClient } from '../../types';
 import { api } from '../../services/api';
 
 interface PushDocsModalProps {
@@ -20,8 +20,342 @@ export const PushDocsModal: React.FC<PushDocsModalProps> = ({
   const [apiModeTab, setApiModeTab] = useState<'json' | 'html'>('json');
   const [apiTestLoading, setApiTestLoading] = useState(false);
   const [apiTestResult, setApiTestResult] = useState<any | null>(null);
+  const [clients, setClients] = useState<ApiClient[]>([]);
+  const [includeRealKey, setIncludeRealKey] = useState(true);
+
+  useEffect(() => {
+    if (!selectedApiGroup) return;
+    api.getClients()
+      .then((list) => setClients(Array.isArray(list) ? list : []))
+      .catch(() => setClients([]));
+  }, [selectedApiGroup]);
+
+  const linkedClient = useMemo(() => {
+    if (!selectedApiGroup?.client_code || selectedApiGroup.client_code === 'global') return null;
+    return (
+      clients.find(
+        (c) =>
+          c.client_code === selectedApiGroup.client_code ||
+          c.name === selectedApiGroup.client_code
+      ) || null
+    );
+  }, [clients, selectedApiGroup]);
+
+  const resolvedApiKey =
+    includeRealKey && linkedClient?.api_key
+      ? linkedClient.api_key
+      : 'TU_API_KEY_DE_CLIENTE';
+
+  const gatewayOrigin = typeof window !== 'undefined'
+    ? window.location.origin
+    : 'https://gateway-evoapi.vinzer.cl';
+  const publishUrl = `${gatewayOrigin}/v1/broadcast/publish`;
+
+  const agentMarkdown = useMemo(() => {
+    if (!selectedApiGroup) return '';
+    const clientLabel = selectedApiGroup.client_code && selectedApiGroup.client_code !== 'global'
+      ? selectedApiGroup.client_code
+      : 'tu plataforma (colegio, clínica, ISP o empresa)';
+
+    return `# Integración EvoAPI Broadcast (PUSH a WhatsApp)
+
+Usa esta especificación para integrar el envío automático de reportes e infografías hacia el grupo de WhatsApp **"${selectedApiGroup.subject}"** desde **${clientLabel}**.
+
+## 1. Endpoint y Autenticación
+- **Método:** \`POST\`
+- **URL:** \`${publishUrl}\`
+- **Headers obligatorios:**
+  - \`Content-Type: application/json\`
+  - \`x-api-key: ${resolvedApiKey}\` *(guardar en variable de entorno, nunca hardcodear en frontend)*
+
+## 2. Datos del Canal Destino
+- **Grupo WhatsApp:** ${selectedApiGroup.subject}
+- **\`group_code\`:** \`${selectedApiGroup.group_code}\`
+- **JID:** \`${selectedApiGroup.group_jid}\`
+- **Modos de envío (\`send_mode\`):**
+  - \`"both"\` *(recomendado)*: Genera imagen PNG corporativa + caption de texto.
+  - \`"image"\`: Solo imagen PNG.
+  - \`"text"\`: Solo mensaje de texto.
+
+## 3. Ejemplo de Payload (Métricas Simples)
+\`\`\`json
+{
+  "group_code": "${selectedApiGroup.group_code}",
+  "send_mode": "both",
+  "json_payload": {
+    "title": "Reporte Operacional ${selectedApiGroup.client_code || 'Diario'}",
+    "subtitle": "${selectedApiGroup.subject}",
+    "Fecha": "2026-12-09",
+    "Indicador 1": "99.4%",
+    "Indicador 2": "98.2%",
+    "Registros": "1.420",
+    "Alertas": "0",
+    "Estado General": "Normal"
+  }
+}
+\`\`\`
+
+## 4. Bloques Visuales Avanzados (Opcional)
+Además de pares clave-valor, \`json_payload\` soporta bloques gráficos en PNG:
+- \`kpis\`: \`[{ "label": "Asistencia", "value": "94%", "color": "emerald" }]\`
+- \`bar\`: \`{ "title": "Por Sede / Área", "items": [{ "label": "Sede A", "value": 92 }] }\`
+- \`donut\`: \`{ "title": "Distribución", "items": [{ "label": "OK", "value": 85 }, { "label": "Pendiente", "value": 15 }] }\`
+- \`comparison\`: \`{ "title": "Comparativa", "items": [{ "label": "Hoy", "current": 94, "previous": 89 }] }\`
+- \`rows\`: \`[{ "label": "Detalle", "value": "Valor" }]\`
+
+También puedes enviar HTML propio usando \`"send_mode": "image"\` y el campo \`"custom_html": "<div>...</div>"\` en lugar de \`json_payload\`.
+
+## 5. Ejemplo cURL
+\`\`\`bash
+curl -X POST "${publishUrl}" \\
+  -H "Content-Type: application/json" \\
+  -H "x-api-key: ${resolvedApiKey}" \\
+  -d '{
+    "group_code": "${selectedApiGroup.group_code}",
+    "send_mode": "both",
+    "json_payload": {
+      "title": "Reporte ${selectedApiGroup.subject}",
+      "Fecha": "2026-12-09",
+      "Cumplimiento": "99.4%",
+      "Estado": "Operativo"
+    }
+  }'
+\`\`\`
+
+## 6. Reglas de Implementación para el Agente
+1. Guarda la URL base (\`${gatewayOrigin}\`) y la \`x-api-key\` en variables de entorno del backend (\`.env\`).
+2. Realiza la petición desde el servidor (backend/cron/webhook), con timeout recomendado de \`15s\`.
+3. Verifica \`response.status === 200\` y \`result.dispatch?.status\` para registrar trazabilidad del envío.
+`;
+  }, [selectedApiGroup, publishUrl, resolvedApiKey]);
 
   if (!selectedApiGroup) return null;
+
+  const getCodeSnippet = () => {
+    const code = selectedApiGroup.group_code;
+    const subj = selectedApiGroup.subject;
+    const client = selectedApiGroup.client_code || 'ISP';
+
+    if (apiLangTab === 'curl') {
+      return apiModeTab === 'json'
+        ? `curl -X POST "${publishUrl}" \\
+  -H "Content-Type: application/json" \\
+  -H "x-api-key: ${resolvedApiKey}" \\
+  -d '{
+    "group_code": "${code}",
+    "send_mode": "both",
+    "json_payload": {
+      "title": "Reporte Operacional ${client}",
+      "subtitle": "${subj}",
+      "Fecha": "28/11/2026",
+      "Disponibilidad Red": "99.4%",
+      "SLA Cumplido": "98.2%",
+      "Clientes Conectados": "1.420",
+      "Incidentes Abiertos": "0",
+      "Estado General": "Normal"
+    }
+  }'`
+        : `curl -X POST "${publishUrl}" \\
+  -H "Content-Type: application/json" \\
+  -H "x-api-key: ${resolvedApiKey}" \\
+  -d '{
+    "group_code": "${code}",
+    "send_mode": "image",
+    "custom_html": "<div style=\\"font-family:sans-serif; background:#0f172a; color:#fff; padding:28px; border-radius:18px; border:1px solid #1e293b;\\"><h2 style=\\"margin:0;color:#38bdf8;\\">ALERTA OPERACIONAL</h2><p style=\\"color:#94a3b8;\\">Canal Oficial: ${subj}</p><div style=\\"background:#0284c7;color:#fff;padding:12px;border-radius:10px;font-weight:bold;margin-top:14px;\\">✔ Servicio 100% Operativo</div></div>"
+  }'`;
+    }
+
+    if (apiLangTab === 'python') {
+      return apiModeTab === 'json'
+        ? `import requests
+
+url = "${publishUrl}"
+headers = {
+    "Content-Type": "application/json",
+    "x-api-key": "${resolvedApiKey}"
+}
+
+payload = {
+    "group_code": "${code}",
+    "send_mode": "both",  # Opciones: 'both' (imagen + texto), 'image' o 'text'
+    "json_payload": {
+        "title": "Reporte Operacional ${client}",
+        "subtitle": "${subj}",
+        "Fecha": "28/11/2026",
+        "Disponibilidad Red": "99.4%",
+        "SLA Cumplido": "98.2%",
+        "Clientes Conectados": "1.420",
+        "Incidentes Abiertos": "0",
+        "Estado General": "Normal"
+    }
+}
+
+response = requests.post(url, json=payload, headers=headers, timeout=15)
+result = response.json()
+
+print("Estado WhatsApp:", result.get("dispatch", {}).get("status"))
+print("Tiempo de render:", result.get("render_time_ms"), "ms")
+print("ID Mensaje:", result.get("dispatch", {}).get("provider_message_id"))`
+        : `import requests
+
+url = "${publishUrl}"
+headers = {
+    "Content-Type": "application/json",
+    "x-api-key": "${resolvedApiKey}"
+}
+
+html_design = """
+<div style="font-family:sans-serif; background:#0f172a; color:#fff; padding:28px; border-radius:18px; border:1px solid #1e293b;">
+    <h2 style="margin:0;color:#38bdf8;">ALERTA OPERACIONAL</h2>
+    <p style="color:#94a3b8;">Canal Oficial: ${subj}</p>
+    <div style="background:#0284c7;color:#fff;padding:12px;border-radius:10px;font-weight:bold;margin-top:14px;">
+        ✔ Servicio 100% Operativo
+    </div>
+</div>
+"""
+
+payload = {
+    "group_code": "${code}",
+    "send_mode": "image",
+    "custom_html": html_design
+}
+
+response = requests.post(url, json=payload, headers=headers, timeout=15)
+print(response.json())`;
+    }
+
+    if (apiLangTab === 'node') {
+      return apiModeTab === 'json'
+        ? `// Usando fetch nativo (Node 18+) o Axios
+async function publicarReporteWhatsApp() {
+  const url = '${publishUrl}';
+
+  const payload = {
+    group_code: '${code}',
+    send_mode: 'both',
+    json_payload: {
+      title: 'Reporte Operacional ${client}',
+      subtitle: '${subj}',
+      Fecha: '28/11/2026',
+      'Disponibilidad Red': '99.4%',
+      'SLA Cumplido': '98.2%',
+      'Clientes Conectados': '1.420',
+      'Incidentes Abiertos': '0',
+      'Estado General': 'Normal'
+    }
+  };
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': '${resolvedApiKey}'
+    },
+    body: JSON.stringify(payload)
+  });
+
+  const data = await response.json();
+  console.log('Respuesta de EvoAPI Gateway:', data);
+}
+
+publicarReporteWhatsApp();`
+        : `async function publicarReporteHtmlWhatsApp() {
+  const url = '${publishUrl}';
+
+  const payload = {
+    group_code: '${code}',
+    send_mode: 'image',
+    custom_html: \`<div style="font-family:sans-serif; background:#0f172a; color:#fff; padding:28px; border-radius:18px;">
+      <h2 style="color:#38bdf8;">ALERTA OPERACIONAL</h2>
+      <p>Servicio Operando con Normalidad</p>
+    </div>\`
+  };
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': '${resolvedApiKey}'
+    },
+    body: JSON.stringify(payload)
+  });
+
+  console.log(await response.json());
+}
+
+publicarReporteHtmlWhatsApp();`;
+    }
+
+    return apiModeTab === 'json'
+      ? `<?php
+$url = "${publishUrl}";
+
+$payload = [
+    "group_code" => "${code}",
+    "send_mode" => "both",
+    "json_payload" => [
+        "title" => "Reporte Operacional ${client}",
+        "subtitle" => "${subj}",
+        "Fecha" => "28/11/2026",
+        "Disponibilidad Red" => "99.4%",
+        "SLA Cumplido" => "98.2%",
+        "Clientes Conectados" => "1.420",
+        "Incidentes Abiertos" => "0",
+        "Estado General" => "Normal"
+    ]
+];
+
+$ch = curl_init($url);
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_POST, true);
+curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    'Content-Type: application/json',
+    'x-api-key: ${resolvedApiKey}'
+]);
+
+$response = curl_exec($ch);
+curl_close($ch);
+
+echo "Respuesta de WhatsApp Gateway: " . $response;
+?>`
+      : `<?php
+$url = "${publishUrl}";
+
+$html = '<div style="font-family:sans-serif; background:#0f172a; color:#fff; padding:28px; border-radius:18px;"><h2>ALERTA OPERACIONAL</h2><p>Servicio Operando con Normalidad</p></div>';
+
+$payload = [
+    "group_code" => "${code}",
+    "send_mode" => "image",
+    "custom_html" => $html
+];
+
+$ch = curl_init($url);
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_POST, true);
+curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    'Content-Type: application/json',
+    'x-api-key: ${resolvedApiKey}'
+]);
+
+$response = curl_exec($ch);
+curl_close($ch);
+echo $response;
+?>`;
+  };
+
+  const handleDownloadAgentMarkdown = () => {
+    const blob = new Blob([agentMarkdown], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `integracion-evoapi-${selectedApiGroup.group_code}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   const handleRunModalApiTest = async () => {
     setApiTestLoading(true);
@@ -115,7 +449,49 @@ export const PushDocsModal: React.FC<PushDocsModalProps> = ({
               <Check className="w-3 h-3 text-emerald-400" /> JID: {selectedApiGroup.group_jid}
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {linkedClient?.api_key && (
+              <label
+                className="flex items-center gap-1.5 text-[11px] text-slate-300 bg-slate-900 border border-slate-800 px-2.5 py-1.5 rounded-xl cursor-pointer select-none"
+                title="Inyecta la API Key real de la plataforma desde la Base de Datos en tu sesión actual"
+              >
+                <input
+                  type="checkbox"
+                  checked={includeRealKey}
+                  onChange={(e) => setIncludeRealKey(e.target.checked)}
+                  className="accent-emerald-500 rounded cursor-pointer"
+                />
+                <Key className="w-3 h-3 text-emerald-400" />
+                <span>Incluir API Key de BD</span>
+              </label>
+            )}
+            <button
+              type="button"
+              onClick={() => copyToClipboard(agentMarkdown, 'agent_md_copy')}
+              className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition"
+              title="Copia un Markdown listo para pegarle al agente IA de un colegio, clínica, ISP o ERP"
+            >
+              {copiedKey === 'agent_md_copy' ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>¡Markdown Copiado!</span>
+                </>
+              ) : (
+                <>
+                  <Bot className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Copiar Markdown para Agente IA</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadAgentMarkdown}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-sky-300 border border-slate-700 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition"
+              title="Descargar archivo .md de integración"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>.md</span>
+            </button>
             <span className="text-[11px] font-mono text-slate-400 bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-lg">
               {selectedApiGroup.announce_only ? '🔒 Modo Anuncio (Solo Bot escribe)' : '💬 Comentarios Abiertos'}
             </span>
@@ -202,225 +578,12 @@ export const PushDocsModal: React.FC<PushDocsModalProps> = ({
             {/* Bloque de Código con Botón Copiar */}
             <div className="relative group">
               <pre className="bg-slate-950 p-4 rounded-2xl border border-slate-800/90 font-mono text-xs text-slate-200 overflow-x-auto leading-relaxed shadow-inner">
-                {apiLangTab === 'curl' && (apiModeTab === 'json' ?
-`curl -X POST "http://localhost:8001/v1/broadcast/publish" \\
-  -H "Content-Type: application/json" \\
-  -H "x-api-key: TU_API_KEY_DE_CLIENTE" \\
-  -d '{
-    "group_code": "${selectedApiGroup.group_code}",
-    "send_mode": "both",
-    "json_payload": {
-      "title": "Reporte Operacional ${selectedApiGroup.client_code || 'ISP'}",
-      "subtitle": "${selectedApiGroup.subject}",
-      "Fecha": "28/11/2026",
-      "Disponibilidad Red": "99.4%",
-      "SLA Cumplido": "98.2%",
-      "Clientes Conectados": "1.420",
-      "Incidentes Abiertos": "0",
-      "Estado General": "Normal"
-    }
-  }'`
-                :
-`curl -X POST "http://localhost:8001/v1/broadcast/publish" \\
-  -H "Content-Type: application/json" \\
-  -H "x-api-key: TU_API_KEY_DE_CLIENTE" \\
-  -d '{
-    "group_code": "${selectedApiGroup.group_code}",
-    "send_mode": "image",
-    "custom_html": "<div style=\\"font-family:sans-serif; background:#0f172a; color:#fff; padding:28px; border-radius:18px; border:1px solid #1e293b;\\"><h2 style=\\"margin:0;color:#38bdf8;\\">ALERTA OPERACIONAL ISP</h2><p style=\\"color:#94a3b8;\\">Canal Oficial: ${selectedApiGroup.subject}</p><div style=\\"background:#0284c7;color:#fff;padding:12px;border-radius:10px;font-weight:bold;margin-top:14px;\\">✔ Servicio 100% Operativo</div></div>"
-  }'`
-                )}
-
-                {apiLangTab === 'python' && (apiModeTab === 'json' ?
-`import requests
-
-url = "http://localhost:8001/v1/broadcast/publish"
-headers = {
-    "Content-Type": "application/json",
-    "x-api-key": "TU_API_KEY_DE_CLIENTE"
-}
-
-payload = {
-    "group_code": "${selectedApiGroup.group_code}",
-    "send_mode": "both",  # Opciones: 'both' (imagen + texto), 'image' o 'text'
-    "json_payload": {
-        "title": "Reporte Operacional ${selectedApiGroup.client_code || 'ISP'}",
-        "subtitle": "${selectedApiGroup.subject}",
-        "Fecha": "28/11/2026",
-        "Disponibilidad Red": "99.4%",
-        "SLA Cumplido": "98.2%",
-        "Clientes Conectados": "1.420",
-        "Incidentes Abiertos": "0",
-        "Estado General": "Normal"
-    }
-}
-
-response = requests.post(url, json=payload, headers=headers, timeout=15)
-result = response.json()
-
-print("Estado WhatsApp:", result.get("dispatch", {}).get("status"))
-print("Tiempo de render:", result.get("render_time_ms"), "ms")
-print("ID Mensaje:", result.get("dispatch", {}).get("provider_message_id"))`
-                :
-`import requests
-
-url = "http://localhost:8001/v1/broadcast/publish"
-headers = {
-    "Content-Type": "application/json",
-    "x-api-key": "TU_API_KEY_DE_CLIENTE"
-}
-
-html_design = """
-<div style="font-family:sans-serif; background:#0f172a; color:#fff; padding:28px; border-radius:18px; border:1px solid #1e293b;">
-    <h2 style="margin:0;color:#38bdf8;">ALERTA OPERACIONAL ISP</h2>
-    <p style="color:#94a3b8;">Canal Oficial: ${selectedApiGroup.subject}</p>
-    <div style="background:#0284c7;color:#fff;padding:12px;border-radius:10px;font-weight:bold;margin-top:14px;">
-        ✔ Servicio 100% Operativo
-    </div>
-</div>
-"""
-
-payload = {
-    "group_code": "${selectedApiGroup.group_code}",
-    "send_mode": "image",
-    "custom_html": html_design
-}
-
-response = requests.post(url, json=payload, headers=headers, timeout=15)
-print(response.json())`
-                )}
-
-                {apiLangTab === 'node' && (apiModeTab === 'json' ?
-`// Usando fetch nativo (Node 18+) o Axios
-async function publicarReporteWhatsApp() {
-  const url = 'http://localhost:8001/v1/broadcast/publish';
-
-  const payload = {
-    group_code: '${selectedApiGroup.group_code}',
-    send_mode: 'both',
-    json_payload: {
-      title: 'Reporte Operacional ${selectedApiGroup.client_code || 'ISP'}',
-      subtitle: '${selectedApiGroup.subject}',
-      Fecha: '28/11/2026',
-      'Disponibilidad Red': '99.4%',
-      'SLA Cumplido': '98.2%',
-      'Clientes Conectados': '1.420',
-      'Incidentes Abiertos': '0',
-      'Estado General': 'Normal'
-    }
-  };
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': 'TU_API_KEY_DE_CLIENTE'
-    },
-    body: JSON.stringify(payload)
-  });
-
-  const data = await response.json();
-  console.log('Respuesta de EvoAPI Gateway:', data);
-}
-
-publicarReporteWhatsApp();`
-                :
-`async function publicarReporteHtmlWhatsApp() {
-  const url = 'http://localhost:8001/v1/broadcast/publish';
-
-  const payload = {
-    group_code: '${selectedApiGroup.group_code}',
-    send_mode: 'image',
-    custom_html: \`<div style="font-family:sans-serif; background:#0f172a; color:#fff; padding:28px; border-radius:18px;">
-      <h2 style="color:#38bdf8;">ALERTA ISP</h2>
-      <p>Servicio Operando con Normalidad</p>
-    </div>\`
-  };
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': 'TU_API_KEY_DE_CLIENTE'
-    },
-    body: JSON.stringify(payload)
-  });
-
-  console.log(await response.json());
-}
-
-publicarReporteHtmlWhatsApp();`
-                )}
-
-                {apiLangTab === 'php' && (apiModeTab === 'json' ?
-`<?php
-$url = "http://localhost:8001/v1/broadcast/publish";
-
-$payload = [
-    "group_code" => "${selectedApiGroup.group_code}",
-    "send_mode" => "both",
-    "json_payload" => [
-        "title" => "Reporte Operacional ${selectedApiGroup.client_code || 'ISP'}",
-        "subtitle" => "${selectedApiGroup.subject}",
-        "Fecha" => "28/11/2026",
-        "Disponibilidad Red" => "99.4%",
-        "SLA Cumplido" => "98.2%",
-        "Clientes Conectados" => "1.420",
-        "Incidentes Abiertos" => "0",
-        "Estado General" => "Normal"
-    ]
-];
-
-$ch = curl_init($url);
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-curl_setopt($ch, CURLOPT_POST, true);
-curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
-curl_setopt($ch, CURLOPT_HTTPHEADER, [
-    'Content-Type: application/json',
-    'x-api-key: TU_API_KEY_DE_CLIENTE'
-]);
-
-$response = curl_exec($ch);
-curl_close($ch);
-
-echo "Respuesta de WhatsApp Gateway: " . $response;
-?>`
-                :
-`<?php
-$url = "http://localhost:8001/v1/broadcast/publish";
-
-$html = '<div style="font-family:sans-serif; background:#0f172a; color:#fff; padding:28px; border-radius:18px;"><h2>ALERTA ISP</h2><p>Servicio Operando con Normalidad</p></div>';
-
-$payload = [
-    "group_code" => "${selectedApiGroup.group_code}",
-    "send_mode" => "image",
-    "custom_html" => $html
-];
-
-$ch = curl_init($url);
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-curl_setopt($ch, CURLOPT_POST, true);
-curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
-curl_setopt($ch, CURLOPT_HTTPHEADER, [
-    'Content-Type: application/json',
-    'x-api-key: TU_API_KEY_DE_CLIENTE'
-]);
-
-$response = curl_exec($ch);
-curl_close($ch);
-echo $response;
-?>`
-                )}
+                {getCodeSnippet()}
               </pre>
 
               {/* Botón Flotante para Copiar */}
               <button
-                onClick={() => {
-                  const codeToCopy = apiLangTab === 'curl'
-                    ? (apiModeTab === 'json' ? `curl -X POST "http://localhost:8001/v1/broadcast/publish" -H "Content-Type: application/json" -H "x-api-key: TU_API_KEY_DE_CLIENTE" -d '{"group_code": "${selectedApiGroup.group_code}", "send_mode": "both", "json_payload": {"title": "Reporte ${selectedApiGroup.subject}", "Fecha": "28/11/2026", "Disponibilidad Red": "99.4%"}}'` : `curl -X POST "http://localhost:8001/v1/broadcast/publish" -H "Content-Type: application/json" -H "x-api-key: TU_API_KEY_DE_CLIENTE" -d '{"group_code": "${selectedApiGroup.group_code}", "send_mode": "image", "custom_html": "<div>Alerta ISP</div>"}'`)
-                    : (apiLangTab === 'python' ? `import requests\nrequests.post("http://localhost:8001/v1/broadcast/publish", json={"group_code": "${selectedApiGroup.group_code}", "send_mode": "both", "json_payload": {"title": "Reporte ${selectedApiGroup.subject}"}}, headers={"x-api-key": "TU_API_KEY_DE_CLIENTE"})` : `// Código copiado`);
-                  copyToClipboard(codeToCopy, 'api_code_copy');
-                }}
+                onClick={() => copyToClipboard(getCodeSnippet(), 'api_code_copy')}
                 className="absolute top-3 right-3 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer border border-slate-700 shadow-md transition"
               >
                 {copiedKey === 'api_code_copy' ? (

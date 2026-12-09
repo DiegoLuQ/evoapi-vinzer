@@ -50,6 +50,7 @@ export const BroadcastGroupsTab: React.FC = () => {
   const [dispatches, setDispatches] = useState<BroadcastDispatch[]>([]);
   const [instances, setInstances] = useState<any[]>([]);
   const [accounts, setAccounts] = useState<any[]>([]);
+  const [clients, setClients] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -192,19 +193,21 @@ export const BroadcastGroupsTab: React.FC = () => {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [grps, tpls, disps, instRes, pulls, accsList] = await Promise.all([
+      const [grps, tpls, disps, instRes, pulls, accsList, clientsList] = await Promise.all([
         api.getBroadcastGroups(),
         api.getBroadcastTemplates(),
         api.getBroadcastDispatches(),
         api.getInstances().catch(() => ({ instances: [] })),
         api.getBroadcastPullTasks().catch(() => []),
         api.getAccounts().catch(() => []),
+        api.getClients().catch(() => []),
       ]);
       setGroups(grps);
       setTemplates(tpls);
       setDispatches(disps);
       setPullTasks(pulls);
       setAccounts(Array.isArray(accsList) ? accsList : []);
+      setClients(Array.isArray(clientsList) ? clientsList : []);
       const instList = instRes?.instances || [];
       setInstances(instList);
       const openInst = instList.find((i: any) => (i.connectionStatus || i.state) === 'open');
@@ -1314,7 +1317,7 @@ export const BroadcastGroupsTab: React.FC = () => {
                 type="button"
                 onClick={() =>
                   copyToClipboard(
-                    `POST /v1/broadcast/publish\nHeaders: { "X-Api-Key": "<TU_API_KEY>" }\nBody: ${JSON.stringify(
+                    `POST ${typeof window !== 'undefined' ? window.location.origin : 'https://gateway-evoapi.vinzer.cl'}/v1/broadcast/publish\nHeaders: { "X-Api-Key": "<TU_API_KEY>" }\nBody: ${JSON.stringify(
                       {
                         group_code: selectedGroupCode || 'grp_asistencia_sedes',
                         mode: sendMode,
@@ -1337,7 +1340,7 @@ export const BroadcastGroupsTab: React.FC = () => {
               </button>
             </div>
             <pre className="text-[10px] font-mono text-slate-400 overflow-x-auto">
-{`POST http://localhost:8001/v1/broadcast/publish
+{`POST ${typeof window !== 'undefined' ? window.location.origin : 'https://gateway-evoapi.vinzer.cl'}/v1/broadcast/publish
 Headers: X-Api-Key: <API_KEY_DE_PLATAFORMA>
 {
   "group_code": "${selectedGroupCode || 'grp_asistencia_sedes'}",
@@ -1510,6 +1513,7 @@ Headers: X-Api-Key: <API_KEY_DE_PLATAFORMA>
         onClose={() => setEditingGroup(null)}
         group={editingGroup}
         accounts={accounts}
+        clients={clients}
         onUpdated={loadAll}
       />
 
