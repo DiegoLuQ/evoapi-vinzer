@@ -333,3 +333,82 @@ async def generate_broadcast_mapping_with_ai(
         "model": res["model"],
         "provider_type": res["provider_type"],
     }
+
+
+async def generate_push_agent_spec_with_ai(
+    provider: Dict[str, Any],
+    requirement: str,
+    group_code: str,
+    group_subject: str = "",
+    client_name: str = "",
+) -> Dict[str, Any]:
+    """
+    Convierte un requerimiento en lenguaje natural (ej. asistencia por colegio y nivel)
+    en un contrato `json_payload` nativo de EvoAPI + requisitos de datos para el agente externo.
+    """
+    system_prompt = (
+        "Eres un arquitecto de integración de EvoAPI. El usuario te dirá qué reporte o métricas quiere recibir "
+        "por WhatsApp desde una plataforma externa (colegio, clínica, ISP, ERP, etc.).\n"
+        "Debes devolver EXCLUSIVAMENTE un JSON válido (sin markdown ni texto extra) con esta estructura exacta:\n"
+        "{\n"
+        '  "summary": "Resumen breve de 1 línea de lo que hace el reporte",\n'
+        '  "data_requirements": ["Dato 1 que el agente debe calcular/consultar", "Dato 2..."],\n'
+        '  "trigger_note": "Cuándo debe enviarse (ej. al finalizar el registro diario de asistencia)",\n'
+        '  "json_payload": {\n'
+        '    "title": "Título ejecutivo del reporte",\n'
+        '    "subtitle": "Subtítulo con institución y fecha ejemplo",\n'
+        '    "kpis": [\n'
+        '      {"label": "Etiqueta corta (máx 22 chars)", "value": "94.2%", "color": "emerald|blue|amber|rose"}\n'
+        "    ],\n"
+        '    "comparison": {\n'
+        '      "title": "Título comparativa",\n'
+        '      "items": [{"label": "Entidad A", "current": 94, "previous": 91}]\n'
+        "    },\n"
+        '    "bar": {\n'
+        '      "title": "Título gráfico de barras",\n'
+        '      "items": [{"label": "Categoría 1", "value": 92}]\n'
+        "    },\n"
+        '    "donut": {\n'
+        '      "title": "Título gráfico circular",\n'
+        '      "items": [{"label": "Segmento 1", "value": 80}]\n'
+        "    },\n"
+        '    "rows": [\n'
+        '      {"label": "Detalle adicional", "value": "Valor de ejemplo"}\n'
+        "    ]\n"
+        "  }\n"
+        "}\n\n"
+        "Reglas estrictas para `json_payload`:\n"
+        "1. Usa SOLO los bloques que realmente pidió el usuario (`kpis` máx 4, `comparison`, `bar`, `donut`, `rows`). Omite los que no pida.\n"
+        "2. En `comparison.items`, `current` y `previous` deben ser números (0-100 si son porcentajes).\n"
+        "3. En `bar.items` y `donut.items`, `value` debe ser numérico.\n"
+        "4. Usa datos de ejemplo realistas en español acordes al negocio y al requerimiento del usuario.\n"
+        "5. Responde SOLO JSON válido."
+    )
+
+    user_prompt = (
+        f"Negocio/Plataforma: {client_name or 'Plataforma Externa'}\n"
+        f"Grupo destino: {group_subject or group_code} (group_code: {group_code})\n\n"
+        f"Requerimiento del usuario:\n{requirement.strip()}"
+    )
+
+    res = await call_ai_chat(
+        provider=provider,
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        json_mode=True,
+        timeout_s=35.0,
+    )
+    cleaned = _strip_json_fences(res["text"])
+    parsed = json.loads(cleaned)
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("json_payload"), dict):
+        raise ValueError("La IA no devolvió un objeto 'json_payload' válido.")
+
+    return {
+        "summary": str(parsed.get("summary") or "").strip(),
+        "data_requirements": parsed.get("data_requirements") if isinstance(parsed.get("data_requirements"), list) else [],
+        "trigger_note": str(parsed.get("trigger_note") or "").strip(),
+        "json_payload": parsed["json_payload"],
+        "latency_ms": res["latency_ms"],
+        "model": res["model"],
+        "provider_type": res["provider_type"],
+    }

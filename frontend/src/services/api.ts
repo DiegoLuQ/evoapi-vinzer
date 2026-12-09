@@ -721,4 +721,23 @@ export const api = {
     if (!res.ok) throw new Error(data.detail || 'Error al auto-mapear JSON con IA');
     return data;
   },
+
+  async generatePushAgentSpec(payload: {
+    requirement: string;
+    group_code: string;
+    group_subject?: string;
+    publish_url?: string;
+    api_key?: string;
+    client_name?: string;
+    provider_code?: string;
+  }): Promise<any> {
+    const res = await fetch('/api/ui/ai/generate-push-spec', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || 'Error al generar instrucción con IA');
+    return data;
+  },
 };

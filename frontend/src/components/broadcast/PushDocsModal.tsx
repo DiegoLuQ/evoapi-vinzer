@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Code, Globe, Check, Layers, Terminal, Copy, FileText, Zap, RefreshCw, Play, CheckCircle2, Bot, Download, Key } from 'lucide-react';
+import { Code, Globe, Check, Layers, Terminal, Copy, FileText, Zap, RefreshCw, Play, CheckCircle2, Bot, Download, Key, Wand2, Sparkles } from 'lucide-react';
 import type { BroadcastGroup, ApiClient } from '../../types';
 import { api } from '../../services/api';
 
@@ -22,6 +22,10 @@ export const PushDocsModal: React.FC<PushDocsModalProps> = ({
   const [apiTestResult, setApiTestResult] = useState<any | null>(null);
   const [clients, setClients] = useState<ApiClient[]>([]);
   const [includeRealKey, setIncludeRealKey] = useState(true);
+  const [aiRequirement, setAiRequirement] = useState('');
+  const [aiSpecLoading, setAiSpecLoading] = useState(false);
+  const [aiSpecError, setAiSpecError] = useState<string | null>(null);
+  const [aiSpecResult, setAiSpecResult] = useState<any | null>(null);
 
   useEffect(() => {
     if (!selectedApiGroup) return;
@@ -346,7 +350,8 @@ echo $response;
   };
 
   const handleDownloadAgentMarkdown = () => {
-    const blob = new Blob([agentMarkdown], { type: 'text/markdown;charset=utf-8' });
+    const contentToDownload = aiSpecResult?.markdown || agentMarkdown;
+    const blob = new Blob([contentToDownload], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -355,6 +360,27 @@ echo $response;
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  };
+
+  const handleGenerateAiPushSpec = async () => {
+    if (!aiRequirement.trim()) return;
+    setAiSpecLoading(true);
+    setAiSpecError(null);
+    try {
+      const res = await api.generatePushAgentSpec({
+        requirement: aiRequirement.trim(),
+        group_code: selectedApiGroup.group_code,
+        group_subject: selectedApiGroup.subject,
+        publish_url: publishUrl,
+        api_key: resolvedApiKey,
+        client_name: linkedClient?.name || selectedApiGroup.client_code || '',
+      });
+      setAiSpecResult(res);
+    } catch (err: any) {
+      setAiSpecError(err?.message || 'Error generando instrucción con IA');
+    } finally {
+      setAiSpecLoading(false);
+    }
   };
 
   const handleRunModalApiTest = async () => {
@@ -500,6 +526,108 @@ echo $response;
 
         {/* Cuerpo Scrollable Principal del Modal */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6 scrollbar-thin text-left">
+          {/* Asistente IA: Diseñar Instrucción a Medida para Agente Externo */}
+          <div className="bg-[#0b1120] border border-emerald-500/30 rounded-2xl p-4 sm:p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-emerald-400" />
+                  Diseñar Instrucción a Medida con IA (para el Agente de la Plataforma)
+                </h4>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Describe en español qué métricas, comparativas o gráficos necesitas recibir. EvoAPI diseñará el JSON exacto, su vista previa PNG y el Markdown listo para enviar al agente del colegio, clínica o empresa.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <textarea
+                rows={2}
+                value={aiRequirement}
+                onChange={(e) => setAiRequirement(e.target.value)}
+                placeholder="Ej: Necesito la asistencia global del Colegio A y del Colegio B, una comparativa entre ambas, y la asistencia por nivel (pre-básica, básica y media) del día de hoy."
+                className="flex-1 bg-slate-950 border border-slate-800 focus:border-emerald-500/60 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:outline-none resize-y"
+              />
+              <button
+                type="button"
+                onClick={handleGenerateAiPushSpec}
+                disabled={aiSpecLoading || !aiRequirement.trim()}
+                className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50 shrink-0 self-start sm:self-stretch"
+              >
+                {aiSpecLoading ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>Diseñando...</span>
+                  </>
+                ) : (
+                  <>
+                    <Wand2 className="w-4 h-4" />
+                    <span>Generar Instrucción IA</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {aiSpecError && (
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
+                {aiSpecError}
+              </div>
+            )}
+
+            {aiSpecResult && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t border-slate-800/80">
+                <div className="lg:col-span-5 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>Vista previa estimada ({aiSpecResult.ai_model})</span>
+                    <span className="font-mono text-emerald-400">{aiSpecResult.render_time_ms} ms</span>
+                  </div>
+                  {aiSpecResult.image_base64 && (
+                    <img
+                      src={aiSpecResult.image_base64}
+                      alt="Vista previa reporte IA"
+                      className="w-full rounded-xl border border-slate-800 shadow-lg"
+                    />
+                  )}
+                </div>
+
+                <div className="lg:col-span-7 flex flex-col space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-[11px] font-semibold text-emerald-300">
+                      Instrucción Markdown lista para enviar al agente externo:
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(aiSpecResult.markdown, 'ai_spec_md_copy')}
+                        className="px-3 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition"
+                      >
+                        {copiedKey === 'ai_spec_md_copy' ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-400" /> Copiado!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" /> Copiar Instrucción
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadAgentMarkdown}
+                        className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-sky-300 border border-slate-700 text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition"
+                      >
+                        <Download className="w-3 h-3" /> .md
+                      </button>
+                    </div>
+                  </div>
+                  <pre className="flex-1 max-h-80 overflow-y-auto bg-slate-950 border border-slate-800 rounded-xl p-3 text-[11px] font-mono text-slate-200 whitespace-pre-wrap leading-relaxed">
+                    {aiSpecResult.markdown}
+                  </pre>
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Selector de Modo de Envío (JSON vs HTML) */}
           <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-4 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
