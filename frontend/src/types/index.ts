@@ -167,6 +167,7 @@ export interface BroadcastGroup {
   default_template_code: string;
   default_send_mode?: 'both' | 'text' | 'image' | string;
   invited_emails: string[];
+  participants?: string[];
   status: string;
   created_at: string;
   updated_at: string;

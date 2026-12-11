@@ -673,6 +673,92 @@ class EvolutionClient:
         except Exception as e:
             return {"success": False, "groups": [], "error": str(e)}
 
+    async def get_group_participants(self, instance_name: str, group_jid: str) -> Dict[str, Any]:
+        """Obtiene la lista en vivo de participantes y admins de un grupo de WhatsApp."""
+        client = self._get_client()
+        raw_participants: List[Dict[str, Any]] = []
+        subject = ""
+        try:
+            resp = await client.get(
+                f"{self.base_url}/group/findGroupInfos/{instance_name}?groupJid={group_jid}",
+                headers=self.headers,
+                timeout=15.0,
+            )
+            if resp.status_code == 200:
+                info = resp.json()
+                if isinstance(info, dict):
+                    subject = info.get("subject") or ""
+                    if isinstance(info.get("participants"), list):
+                        raw_participants = info["participants"]
+        except Exception:
+            pass
+
+        if not raw_participants:
+            all_res = await self.fetch_all_groups(instance_name, get_participants=True)
+            if all_res.get("success"):
+                target = next(
+                    (g for g in all_res.get("groups", []) if g.get("id") == group_jid or g.get("jid") == group_jid),
+                    None,
+                )
+                if target:
+                    subject = subject or target.get("subject") or ""
+                    if isinstance(target.get("participants"), list):
+                        raw_participants = target["participants"]
+            elif not subject:
+                return {"success": False, "participants": [], "error": all_res.get("error") or "No se pudo consultar el grupo"}
+
+        normalized = []
+        for p in raw_participants:
+            if not isinstance(p, dict):
+                continue
+            raw_id = str(p.get("id") or p.get("jid") or "").strip()
+            if not raw_id:
+                continue
+            phone_part = raw_id.split("@")[0].split(":")[0]
+            admin_role = p.get("admin")  # 'superadmin' | 'admin' | None
+            normalized.append({
+                "id": raw_id,
+                "phone": phone_part,
+                "admin": admin_role if admin_role in ("admin", "superadmin") else None,
+                "name": str(p.get("name") or p.get("notify") or "").strip(),
+            })
+
+        return {"success": True, "subject": subject, "participants": normalized}
+
+    async def update_group_participant(
+        self,
+        instance_name: str,
+        group_jid: str,
+        action: str,
+        participants: List[str],
+    ) -> Dict[str, Any]:
+        """Agrega, elimina, promueve o degrada participantes ('add' | 'remove' | 'promote' | 'demote')."""
+        if action not in ("add", "remove", "promote", "demote"):
+            return {"success": False, "error": f"Acción inválida: {action}"}
+
+        formatted = []
+        for p in participants:
+            clean = "".join(ch for ch in str(p) if ch.isdigit())
+            if clean:
+                formatted.append(f"{clean}@s.whatsapp.net")
+        if not formatted:
+            return {"success": False, "error": "Debes indicar al menos un número de teléfono válido."}
+
+        client = self._get_client()
+        url = f"{self.base_url}/group/updateParticipant/{instance_name}?groupJid={group_jid}"
+        payload = {"action": action, "participants": formatted}
+        try:
+            resp = await client.post(url, json=payload, headers=self.headers, timeout=15.0)
+            if resp.status_code in (404, 405):
+                resp = await client.put(url, json=payload, headers=self.headers, timeout=15.0)
+            data = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else resp.text
+            if resp.status_code in (200, 201):
+                return {"success": True, "data": data}
+            err_msg = data.get("message") or data.get("error") if isinstance(data, dict) else str(data)
+            return {"success": False, "status_code": resp.status_code, "error": err_msg or f"HTTP {resp.status_code}"}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
     async def set_webhook(self, instance_name: str, webhook_url: str, events: List[str] = None) -> Dict[str, Any]:
         """Registra el webhook en Evolution API para bidireccionalidad."""
         if events is None:

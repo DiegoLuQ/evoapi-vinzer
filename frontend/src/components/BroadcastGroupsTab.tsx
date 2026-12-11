@@ -14,9 +14,10 @@ import {
   PullTaskModal,
   HtmlDesignModal,
   BroadcastDocsModal,
+  GroupMembersModal,
 } from './broadcast';
 import {
-  Edit2, Layout, ArrowDownToLine, ArrowUpFromLine
+  Edit2, Layout, ArrowDownToLine, ArrowUpFromLine, Users
 } from 'lucide-react';
 
 const DEFAULT_SAMPLE_JSON = JSON.stringify(
@@ -58,6 +59,7 @@ export const BroadcastGroupsTab: React.FC = () => {
   // Modal Crear Grupo
   const [createOpen, setCreateOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<BroadcastGroup | null>(null);
+  const [membersGroup, setMembersGroup] = useState<BroadcastGroup | null>(null);
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [docsModalOpen, setDocsModalOpen] = useState(false);
   const [activeSubTab, setActiveSubTab] = useState<'groups' | 'studio' | 'history'>('groups');
@@ -907,6 +909,18 @@ export const BroadcastGroupsTab: React.FC = () => {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
+                          setMembersGroup(g);
+                        }}
+                        className="text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 py-1.5 px-2.5 rounded-lg flex items-center gap-1 transition cursor-pointer"
+                        title="Ver miembros, asignar admins o eliminar participantes"
+                      >
+                        <Users className="w-3.5 h-3.5 text-sky-400" /> Miembros{Array.isArray(g.participants) && g.participants.length > 0 ? ` (${g.participants.length})` : ''}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setSelectedGroupCode(g.group_code);
                           setActiveSubTab('studio');
                           setTimeout(() => {
@@ -1571,6 +1585,12 @@ Headers: X-Api-Key: <API_KEY_DE_PLATAFORMA>
         isOpen={docsModalOpen}
         onClose={() => setDocsModalOpen(false)}
         groups={groups}
+      />
+
+      <GroupMembersModal
+        group={membersGroup}
+        onClose={() => setMembersGroup(null)}
+        onUpdated={loadAll}
       />
     </div>
   );

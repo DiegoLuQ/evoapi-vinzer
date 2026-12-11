@@ -5,3 +5,4 @@ export { PushDocsModal } from './PushDocsModal';
 export { PullTaskModal } from './PullTaskModal';
 export { HtmlDesignModal } from './HtmlDesignModal';
 export { BroadcastDocsModal } from './BroadcastDocsModal';
+export { GroupMembersModal } from './GroupMembersModal';

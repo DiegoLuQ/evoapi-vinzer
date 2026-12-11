@@ -46,6 +46,7 @@ from database import (
     record_broadcast_dispatch,
     list_broadcast_dispatches,
     get_broadcast_dispatch_by_idempotency,
+    list_accounts,
     get_account,
     list_broadcast_pull_tasks,
     get_broadcast_pull_task,
@@ -735,6 +736,93 @@ async def ui_sync_broadcast_group_members(group_code: str):
     p_numbers = [p.get("id", "").split("@")[0] for p in participants if isinstance(p, dict) and p.get("id")]
     update_broadcast_group_record(group_code, participants=p_numbers)
     return {"success": True, "count": len(p_numbers), "participants": p_numbers}
+
+
+async def _get_group_participants_enriched(group_code: str) -> Dict[str, Any]:
+    grp = get_broadcast_group(group_code)
+    if not grp:
+        raise HTTPException(status_code=404, detail="Grupo no encontrado")
+    group_jid = grp.get("group_jid") or ""
+    instance = grp.get("instance_name") or EVOLUTION_INSTANCE
+    if not group_jid.endswith("@g.us"):
+        raise HTTPException(status_code=400, detail="El grupo no tiene un JID válido de WhatsApp.")
+
+    res = await evo_client.get_group_participants(instance, group_jid)
+    if not res.get("success"):
+        raise HTTPException(status_code=502, detail=res.get("error") or "No se pudo obtener la lista de miembros desde WhatsApp.")
+
+    accounts = list_accounts() or []
+    phone_to_tenant: Dict[str, Dict[str, Any]] = {}
+    for acc in accounts:
+        t_phone = "".join(ch for ch in str(acc.get("tenant_phone") or "") if ch.isdigit())
+        if t_phone:
+            phone_to_tenant[t_phone] = {
+                "account_code": acc.get("account_code"),
+                "external_ref": acc.get("external_ref"),
+                "tenant_name": acc.get("tenant_name"),
+            }
+
+    enriched_members = []
+    p_numbers = []
+    for p in res.get("participants", []):
+        phone = p.get("phone") or ""
+        if phone:
+            p_numbers.append(phone)
+        tenant_match = phone_to_tenant.get(phone)
+        if not tenant_match and len(phone) >= 8:
+            tail = phone[-8:]
+            tenant_match = next((v for k, v in phone_to_tenant.items() if k.endswith(tail)), None)
+        enriched_members.append({
+            **p,
+            "tenant": tenant_match,
+        })
+
+    if p_numbers:
+        update_broadcast_group_record(group_code, participants=p_numbers)
+
+    return {
+        "success": True,
+        "group_code": group_code,
+        "client_code": grp.get("client_code") or "global",
+        "subject": res.get("subject") or grp.get("subject"),
+        "count": len(enriched_members),
+        "participants": enriched_members,
+    }
+
+
+@router.get("/api/ui/broadcast/groups/{group_code}/participants")
+async def ui_get_broadcast_group_participants(group_code: str):
+    """Lista los miembros actuales del grupo en vivo (con rol admin y cruce de tenants)."""
+    return await _get_group_participants_enriched(group_code)
+
+
+@router.post("/api/ui/broadcast/groups/{group_code}/participants")
+async def ui_update_broadcast_group_participant(group_code: str, payload: Dict[str, Any]):
+    """Agrega, elimina o cambia rol de administrador de un miembro en el grupo."""
+    grp = get_broadcast_group(group_code)
+    if not grp:
+        raise HTTPException(status_code=404, detail="Grupo no encontrado")
+    group_jid = grp.get("group_jid") or ""
+    instance = grp.get("instance_name") or EVOLUTION_INSTANCE
+    action = str(payload.get("action") or "").strip().lower()
+    phone = str(payload.get("phone") or "").strip()
+
+    res = await evo_client.update_group_participant(instance, group_jid, action, [phone])
+    if not res.get("success"):
+        raise HTTPException(
+            status_code=400,
+            detail=res.get("error") or "No se pudo actualizar el participante (verifica que el bot sea Admin del grupo).",
+        )
+    return await _get_group_participants_enriched(group_code)
+
+
+@router.get("/v1/broadcast/groups/{group_code}/participants")
+async def v1_get_broadcast_group_participants(
+    group_code: str,
+    _auth: bool = Depends(verify_v1_api_key),
+):
+    """Endpoint B2B para que Vinzer u otra plataforma consulte los miembros y tenants presentes en un grupo."""
+    return await _get_group_participants_enriched(group_code)
 
 
 @router.get("/api/ui/broadcast/live-groups")

@@ -740,4 +740,26 @@ export const api = {
     if (!res.ok) throw new Error(data.detail || 'Error al generar instrucción con IA');
     return data;
   },
+
+  async getBroadcastGroupParticipants(groupCode: string): Promise<any> {
+    const res = await fetch(`/api/ui/broadcast/groups/${groupCode}/participants`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || 'Error obteniendo miembros del grupo');
+    return data;
+  },
+
+  async updateBroadcastGroupParticipant(
+    groupCode: string,
+    action: 'add' | 'remove' | 'promote' | 'demote',
+    phone: string
+  ): Promise<any> {
+    const res = await fetch(`/api/ui/broadcast/groups/${groupCode}/participants`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, phone }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || 'Error actualizando participante del grupo');
+    return data;
+  },
 };
