@@ -104,9 +104,9 @@ services:
       - DATABASE_SAVE_DATA_CHATS=false
       - DATABASE_SAVE_DATA_HISTORIC=false
 
-      # Caché en Redis propio
-      - CACHE_LOCAL_ENABLED=false
-      - CACHE_REDIS_ENABLED=true
+      # Caché local en memoria (evita desincronización de SenderKey en grupos con Redis)
+      - CACHE_LOCAL_ENABLED=true
+      - CACHE_REDIS_ENABLED=false
       - CACHE_REDIS_URI=redis://evoapi_redis:6379/0
       - CACHE_REDIS_PREFIX_KEY=evolution
       - CACHE_REDIS_SAVE_INSTANCES=true

@@ -2,10 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Key, Server, Building2, MessageSquare, History, Shield, Database,
   ShieldCheck, ArrowLeft, ArrowUpCircle, Download, LogOut, Megaphone,
-  Cpu, Settings, Menu, X, ChevronDown, ChevronRight, KeyRound
+  Cpu, Settings, Menu, X, ChevronDown, ChevronRight, KeyRound, Trash2, BookOpen
 } from 'lucide-react';
 import { WhitelistModal } from './WhitelistModal';
 import { ChangePasswordModal } from './ChangePasswordModal';
+import { ResetSystemModal } from './ResetSystemModal';
+import { TutorialModal } from './TutorialModal';
 import { api } from '../services/api';
 import type { ApiClient } from '../types';
 
@@ -36,6 +38,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const [whitelistOpen, setWhitelistOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const [systemMenuOpen, setSystemMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [downloadingBackup, setDownloadingBackup] = useState(false);
@@ -143,8 +147,19 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
         </div>
 
-        {/* Derecha: Menú Sistema + Usuario + Salir */}
+        {/* Derecha: Tutorial + Menú Sistema + Usuario + Salir */}
         <div className="flex items-center gap-2 shrink-0">
+          {/* Botón Tutorial */}
+          <button
+            type="button"
+            onClick={() => setTutorialOpen(true)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 transition cursor-pointer"
+            title="Ver guía paso a paso y diagnóstico de configuración"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="hidden sm:inline">Tutorial</span>
+          </button>
+
           {/* Botón Whitelist acceso rápido */}
           <button
             onClick={() => setWhitelistOpen(true)}
@@ -229,6 +244,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   <KeyRound className="w-3.5 h-3.5 text-amber-400" />
                   Cambiar contraseña
+                </button>
+
+                <div className="my-1 border-t border-slate-800" />
+
+                <button
+                  onClick={() => {
+                    setSystemMenuOpen(false);
+                    setResetOpen(true);
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl text-xs text-rose-400 hover:bg-rose-500/10 flex items-center gap-2 cursor-pointer font-medium"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Reiniciar Sistema (Desde Cero)
                 </button>
               </div>
             )}
@@ -353,6 +381,15 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       <WhitelistModal isOpen={whitelistOpen} onClose={() => setWhitelistOpen(false)} />
       {passwordOpen && <ChangePasswordModal username={currentUser?.username || 'admin'} onClose={() => setPasswordOpen(false)} />}
+      <ResetSystemModal isOpen={resetOpen} onClose={() => setResetOpen(false)} />
+      <TutorialModal
+        isOpen={tutorialOpen}
+        onClose={() => setTutorialOpen(false)}
+        onNavigateTab={(tab) => {
+          if (selectedPlatform && onExitPlatform) onExitPlatform();
+          selectTab(tab);
+        }}
+      />
     </header>
   );
 };

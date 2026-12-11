@@ -1071,3 +1071,280 @@ async def v1_system_download_db_backup(_auth: bool = Depends(verify_v1_admin_key
     return await ui_download_db_backup()
 
 
+class FactoryResetRequest(BaseModel):
+    confirm_text: str
+    wipe_clients: bool = False
+    wipe_ai_providers: bool = False
+    wipe_whitelist: bool = False
+
+
+@router.post("/api/ui/system/factory-reset")
+async def ui_system_factory_reset(payload: FactoryResetRequest):
+    """
+    Elimina sesiones de WhatsApp en Evolution API y limpia grupos, cuentas, mensajes y logs
+    para empezar desde cero sin borrar el usuario admin ni las plantillas base.
+    """
+    if (payload.confirm_text or "").strip().upper() != "REINICIAR":
+        raise HTTPException(
+            status_code=400,
+            detail="Debes escribir exactamente 'REINICIAR' para confirmar esta acción.",
+        )
+
+    instances_deleted = 0
+    inst_errors: List[str] = []
+    try:
+        inst_res = await evo_client.fetch_instances()
+        for inst in inst_res.get("instances", []) if inst_res.get("success") else []:
+            name = (inst.get("name") or "").strip()
+            if not name:
+                continue
+            try:
+                await evo_client.logout_instance(name)
+            except Exception:
+                pass
+            try:
+                del_res = await evo_client.delete_instance(name)
+                if del_res.get("success"):
+                    instances_deleted += 1
+                else:
+                    inst_errors.append(f"{name}: {del_res.get('error') or del_res.get('status_code')}")
+            except Exception as ex_del:
+                inst_errors.append(f"{name}: {ex_del}")
+    except Exception as ex_fetch:
+        inst_errors.append(f"fetch_instances: {ex_fetch}")
+
+    tables_to_clear = [
+        "broadcast_dispatches",
+        "broadcast_pull_tasks",
+        "broadcast_groups",
+        "managed_groups",
+        "v1_messages",
+        "v1_events",
+        "message_logs",
+        "chat_messages",
+        "clients_orders",
+        "completed_orders",
+        "inbound_auto_replies",
+        "system_alerts",
+        "contacts",
+        "account_opt_outs",
+        "opt_out_suppression",
+        "accounts",
+        "tenants",
+    ]
+    if payload.wipe_clients:
+        tables_to_clear.append("api_clients")
+    if payload.wipe_ai_providers:
+        tables_to_clear.append("ai_providers")
+    if payload.wipe_whitelist:
+        tables_to_clear.append("test_whitelist")
+
+    conn = get_db()
+    rows_deleted = 0
+    try:
+        cursor = conn.cursor()
+        for tbl in tables_to_clear:
+            try:
+                cursor.execute(f"DELETE FROM {tbl}")
+                if cursor.rowcount and cursor.rowcount > 0:
+                    rows_deleted += cursor.rowcount
+            except Exception:
+                pass
+        try:
+            cursor.execute("DELETE FROM workflow_stages WHERE account_code != ?", ("vinzer_base",))
+            if cursor.rowcount and cursor.rowcount > 0:
+                rows_deleted += cursor.rowcount
+        except Exception:
+            pass
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {
+        "success": True,
+        "instances_deleted": instances_deleted,
+        "rows_deleted": rows_deleted,
+        "instance_errors": inst_errors,
+        "message": f"Reinicio completado: {instances_deleted} sesión(es) de WhatsApp y {rows_deleted} registro(s) eliminados.",
+    }
+
+
+@router.get("/api/ui/system/diagnostics")
+async def ui_system_diagnostics():
+    """
+    Ejecuta un chequeo en vivo de Evolution API, sesiones WhatsApp, Plataformas B2B,
+    Cuentas/Tenants y Grupos de Broadcast para detectar cualquier desconexión o falta de configuración.
+    """
+    checks: List[Dict[str, Any]] = []
+
+    # 1. Motor Evolution API & Sesiones WhatsApp
+    evo_reachable = False
+    instances: List[Dict[str, Any]] = []
+    evo_error = ""
+    try:
+        inst_res = await evo_client.fetch_instances()
+        if inst_res.get("success"):
+            evo_reachable = True
+            instances = inst_res.get("instances", []) or []
+        else:
+            evo_error = str(inst_res.get("error") or inst_res.get("status_code") or "Sin respuesta")
+    except Exception as ex:
+        evo_error = str(ex)
+
+    inst_state_map: Dict[str, str] = {}
+    open_instances: List[str] = []
+    disconnected_instances: List[str] = []
+    for inst in instances:
+        name = (inst.get("name") or "").strip()
+        if not name:
+            continue
+        state = str(inst.get("connectionStatus") or inst.get("state") or "close").lower()
+        inst_state_map[name] = state
+        if state == "open":
+            open_instances.append(name)
+        else:
+            disconnected_instances.append(name)
+
+    if not evo_reachable:
+        checks.append({
+            "id": "evolution_engine",
+            "status": "error",
+            "title": "Motor Evolution API sin conexión",
+            "detail": f"No se pudo conectar con Evolution API ({evo_error}). Verifica que el contenedor Docker 'evolution_api' esté encendido.",
+            "target_tab": "sessions",
+        })
+    elif len(instances) == 0:
+        checks.append({
+            "id": "whatsapp_sessions",
+            "status": "warn",
+            "title": "No hay números de WhatsApp conectados",
+            "detail": "Crea una conexión en 'Conexiones WhatsApp' y escanea el código QR para empezar a enviar.",
+            "target_tab": "sessions",
+        })
+    elif disconnected_instances:
+        checks.append({
+            "id": "whatsapp_sessions",
+            "status": "warn",
+            "title": f"{len(disconnected_instances)} sesión(es) de WhatsApp desconectada(s)",
+            "detail": f"Desconectadas: {', '.join(disconnected_instances)}. Escanea el QR nuevamente para restablecer el envío.",
+            "target_tab": "sessions",
+        })
+    else:
+        checks.append({
+            "id": "whatsapp_sessions",
+            "status": "ok",
+            "title": f"{len(open_instances)} sesión(es) WhatsApp conectada(s)",
+            "detail": f"Activas: {', '.join(open_instances)}.",
+            "target_tab": "sessions",
+        })
+
+    # 2. Plataformas B2B (api_clients)
+    clients = list_api_clients() or []
+    active_clients = [c for c in clients if c.get("status") == "active"]
+    clients_no_channel = [c["name"] for c in active_clients if not (c.get("assigned_channel") or "").strip()]
+    clients_bad_channel = [
+        f"{c['name']} ({c['assigned_channel']})"
+        for c in active_clients
+        if (c.get("assigned_channel") or "").strip()
+        and evo_reachable
+        and inst_state_map.get((c.get("assigned_channel") or "").strip()) != "open"
+    ]
+    if not active_clients:
+        checks.append({
+            "id": "b2b_clients",
+            "status": "warn",
+            "title": "Sin Plataformas B2B registradas",
+            "detail": "Registra al menos una plataforma (Vinzer, Colegio, Clínica) para generar su API Key.",
+            "target_tab": "clients",
+        })
+    elif clients_no_channel:
+        checks.append({
+            "id": "b2b_clients",
+            "status": "warn",
+            "title": f"Plataforma(s) sin número WhatsApp asignado",
+            "detail": f"Falta vincular canal en: {', '.join(clients_no_channel)}.",
+            "target_tab": "clients",
+        })
+    elif clients_bad_channel:
+        checks.append({
+            "id": "b2b_clients",
+            "status": "error",
+            "title": "Plataforma(s) B2B con su número WhatsApp desconectado",
+            "detail": f"El canal asignado no está abierto en: {', '.join(clients_bad_channel)}.",
+            "target_tab": "sessions",
+        })
+    else:
+        checks.append({
+            "id": "b2b_clients",
+            "status": "ok",
+            "title": f"{len(active_clients)} Plataforma(s) B2B operativa(s)",
+            "detail": "Todas tienen un número WhatsApp activo asignado.",
+            "target_tab": "clients",
+        })
+
+    # 3. Cuentas / Tenants
+    accounts = list_accounts() or []
+    bad_accounts = []
+    for acc in accounts:
+        if acc.get("status") != "active":
+            continue
+        if acc.get("channel_mode") == "dedicated_ultra":
+            ch = (acc.get("channel_name") or "").strip()
+            if not ch or (evo_reachable and inst_state_map.get(ch) != "open"):
+                bad_accounts.append(f"{acc.get('tenant_name')} ({ch or 'sin chip'})")
+    if bad_accounts:
+        checks.append({
+            "id": "tenants",
+            "status": "warn",
+            "title": f"{len(bad_accounts)} tenant(s) ULTRA con chip desconectado o sin asignar",
+            "detail": f"Revisar: {', '.join(bad_accounts)}.",
+            "target_tab": "sessions",
+        })
+    elif accounts:
+        checks.append({
+            "id": "tenants",
+            "status": "ok",
+            "title": f"{len(accounts)} cuenta(s) / tenant(s) configurada(s)",
+            "detail": "Canales PRO/ULTRA verificados.",
+            "target_tab": "clients",
+        })
+
+    # 4. Grupos de Broadcast
+    groups = list_broadcast_groups() or []
+    bad_groups = [
+        f"{g.get('subject') or g.get('group_code')} ({g.get('instance_name')})"
+        for g in groups
+        if evo_reachable and inst_state_map.get((g.get("instance_name") or "").strip()) != "open"
+    ]
+    if bad_groups:
+        checks.append({
+            "id": "broadcast_groups",
+            "status": "warn",
+            "title": f"{len(bad_groups)} grupo(s) con sesión Admin desconectada",
+            "detail": f"No podrán publicar hasta reconectar: {', '.join(bad_groups)}.",
+            "target_tab": "broadcast",
+        })
+    elif groups:
+        checks.append({
+            "id": "broadcast_groups",
+            "status": "ok",
+            "title": f"{len(groups)} grupo(s) Broadcast listo(s)",
+            "detail": "Sus sesiones administradoras están conectadas.",
+            "target_tab": "broadcast",
+        })
+
+    has_error = any(c["status"] == "error" for c in checks)
+    has_warn = any(c["status"] == "warn" for c in checks)
+    overall = "error" if has_error else ("warn" if has_warn else "ok")
+
+    return {
+        "success": True,
+        "overall": overall,
+        "evo_reachable": evo_reachable,
+        "open_instances": open_instances,
+        "disconnected_instances": disconnected_instances,
+        "instance_states": inst_state_map,
+        "checks": checks,
+    }
+
+

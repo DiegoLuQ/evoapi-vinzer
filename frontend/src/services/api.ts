@@ -762,4 +762,27 @@ export const api = {
     if (!res.ok) throw new Error(data.detail || 'Error actualizando participante del grupo');
     return data;
   },
+
+  async factoryResetSystem(payload: {
+    confirm_text: string;
+    wipe_clients: boolean;
+    wipe_ai_providers: boolean;
+    wipe_whitelist: boolean;
+  }): Promise<any> {
+    const res = await fetch('/api/ui/system/factory-reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || 'Error al reiniciar el sistema');
+    return data;
+  },
+
+  async getSystemDiagnostics(): Promise<any> {
+    const res = await fetch('/api/ui/system/diagnostics');
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || 'Error al diagnosticar el sistema');
+    return data;
+  },
 };

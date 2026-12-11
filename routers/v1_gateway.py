@@ -266,24 +266,13 @@ async def v1_list_account_groups(
     _auth: bool = Depends(verify_v1_api_key)
 ):
     """
-    Lista todos los grupos de WhatsApp disponibles para el crematorio:
-    1. Grupos de Difusión B2B creados y asignados en EvoAPI (broadcast_groups con client_code).
+    Lista todos los grupos de WhatsApp disponibles para el crematorio (PRO o ULTRA):
+    1. Grupos de Difusión B2B creados y asignados en EvoAPI (broadcast_groups con client_code del tenant).
     2. Grupos nativos de WhatsApp donde el chip ULTRA es miembro (si está en modo dedicated_ultra).
     """
     acc = get_account(account_code)
     if not acc:
         raise HTTPException(status_code=404, detail="Cuenta de crematorio no encontrada.")
-
-    # Vinzer Pedido 2.1: Solo para cuentas dedicated_ultra. En otro modo: 409 group_alerts_not_available
-    if acc.get("channel_mode") != "dedicated_ultra":
-        return JSONResponse(
-            status_code=409,
-            content={
-                "success": False,
-                "error_code": "group_alerts_not_available",
-                "message": "Las alertas a grupos de WhatsApp solo están disponibles para el plan ULTRA (número dedicado)."
-            }
-        )
 
     cleaned_groups = []
     seen_jids = set()
@@ -315,7 +304,7 @@ async def v1_list_account_groups(
             try:
                 st_res = await evo_client.get_connection_state(inst_name)
                 if st_res.get("state") == "open":
-                    res = await evo_client.fetch_all_groups(inst_name, get_participants=False)
+                    res = await evo_client.fetch_all_groups(inst_name, get_participants=True)
                     if res.get("success"):
                         for g in res.get("groups", []):
                             if not isinstance(g, dict):
@@ -365,23 +354,12 @@ async def v1_get_account_group(
     _auth: bool = Depends(verify_v1_api_key)
 ):
     """
-    Valida un JID o group_code específico para una cuenta de crematorio.
+    Valida un JID o group_code específico para una cuenta de crematorio (PRO o ULTRA).
     Retorna el grupo si existe y está asignado, o 404 not_group_member si no está.
     """
     acc = get_account(account_code)
     if not acc:
         raise HTTPException(status_code=404, detail="Cuenta de crematorio no encontrada.")
-
-    # Vinzer Pedido 2.1: Solo para cuentas dedicated_ultra
-    if acc.get("channel_mode") != "dedicated_ultra":
-        return JSONResponse(
-            status_code=409,
-            content={
-                "success": False,
-                "error_code": "group_alerts_not_available",
-                "message": "Las alertas a grupos de WhatsApp solo están disponibles para el plan ULTRA (número dedicado)."
-            }
-        )
 
     clean_jid = group_jid.strip()
 

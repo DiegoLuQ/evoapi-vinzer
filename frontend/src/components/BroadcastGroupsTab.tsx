@@ -894,10 +894,10 @@ export const BroadcastGroupsTab: React.FC = () => {
                             e.stopPropagation();
                             setSelectedQrGroup(g);
                           }}
-                          className="text-[11px] font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 py-1.5 px-2.5 rounded-lg flex items-center gap-1 transition cursor-pointer"
+                          className="evo-btn-secondary text-[11px] py-1.5 px-2.5 flex items-center gap-1 cursor-pointer"
                           title="Ver código QR oficial y enlace"
                         >
-                          <QrCode className="w-3.5 h-3.5" /> QR & Enlace
+                          <QrCode className="w-3.5 h-3.5 text-sky-400" /> QR & Enlace
                         </button>
                       ) : (
                         <span className="text-[10px] text-amber-400 font-mono py-1 px-2 bg-amber-500/10 border border-amber-500/20 rounded">
@@ -911,7 +911,7 @@ export const BroadcastGroupsTab: React.FC = () => {
                           e.stopPropagation();
                           setMembersGroup(g);
                         }}
-                        className="text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 py-1.5 px-2.5 rounded-lg flex items-center gap-1 transition cursor-pointer"
+                        className="evo-btn-secondary text-[11px] py-1.5 px-2.5 flex items-center gap-1 cursor-pointer"
                         title="Ver miembros, asignar admins o eliminar participantes"
                       >
                         <Users className="w-3.5 h-3.5 text-sky-400" /> Miembros{Array.isArray(g.participants) && g.participants.length > 0 ? ` (${g.participants.length})` : ''}
@@ -928,10 +928,10 @@ export const BroadcastGroupsTab: React.FC = () => {
                             if (el) el.scrollIntoView({ behavior: 'smooth' });
                           }, 50);
                         }}
-                        className="text-[11px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 py-1.5 px-2.5 rounded-lg flex items-center gap-1 transition cursor-pointer"
+                        className="evo-btn-primary text-[11px] py-1.5 px-2.5 flex items-center gap-1 cursor-pointer"
                         title="Probar publicación manual inmediata"
                       >
-                        <Zap className="w-3.5 h-3.5 text-emerald-400" /> Probar Envío
+                        <Zap className="w-3.5 h-3.5" /> Probar Envío
                       </button>
 
                       <button
@@ -940,10 +940,10 @@ export const BroadcastGroupsTab: React.FC = () => {
                           e.stopPropagation();
                           setSelectedApiGroup(g);
                         }}
-                        className="text-[11px] font-semibold bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 py-1.5 px-2.5 rounded-lg flex items-center gap-1 transition cursor-pointer"
+                        className="evo-btn-secondary text-[11px] py-1.5 px-2.5 flex items-center gap-1 cursor-pointer"
                         title="Ver consola de envío PUSH desde tu servidor externo"
                       >
-                        <ArrowUpFromLine className="w-3.5 h-3.5 text-purple-400" /> Envío PUSH (API)
+                        <ArrowUpFromLine className="w-3.5 h-3.5 text-sky-400" /> Envío PUSH (API)
                       </button>
 
                       <button
@@ -952,7 +952,7 @@ export const BroadcastGroupsTab: React.FC = () => {
                           e.stopPropagation();
                           handleOpenPullModal(g);
                         }}
-                        className="text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 py-1.5 px-2.5 rounded-lg flex items-center gap-1 transition cursor-pointer"
+                        className="evo-btn-secondary text-[11px] py-1.5 px-2.5 flex items-center gap-1 cursor-pointer"
                         title="Programar tarea de consulta PULL a tu plataforma externa"
                       >
                         <ArrowDownToLine className="w-3.5 h-3.5 text-amber-400" /> + Tarea PULL
@@ -964,10 +964,10 @@ export const BroadcastGroupsTab: React.FC = () => {
                           e.stopPropagation();
                           handleOpenDesignModal();
                         }}
-                        className="text-[11px] font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 py-1.5 px-2.5 rounded-lg flex items-center gap-1 transition cursor-pointer"
+                        className="evo-btn-secondary text-[11px] py-1.5 px-2.5 flex items-center gap-1 cursor-pointer"
                         title="Abrir Caja Única de Diseño HTML/CSS/JS con Gráficos"
                       >
-                        <Layout className="w-3.5 h-3.5 text-indigo-400" /> Caja de Diseño
+                        <Layout className="w-3.5 h-3.5 text-emerald-400" /> Caja de Diseño
                       </button>
                     </div>
 

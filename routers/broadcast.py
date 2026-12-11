@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from fastapi import APIRouter, HTTPException, Depends, Query, Request, Header
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from schemas.models import (
     CreateBroadcastGroupPayload,
@@ -48,6 +49,7 @@ from database import (
     get_broadcast_dispatch_by_idempotency,
     list_accounts,
     get_account,
+    get_account_by_external_ref,
     list_broadcast_pull_tasks,
     get_broadcast_pull_task,
     create_broadcast_pull_task,
@@ -275,24 +277,25 @@ async def _preview_or_publish_broadcast_core(
     target_instance = (payload.instance_name or (grp.get("instance_name") if grp else None) or EVOLUTION_INSTANCE).strip()
 
     if acc:
-        if acc.get("channel_mode") != "dedicated_ultra":
+        if acc.get("channel_mode") != "dedicated_ultra" and not grp:
             raise HTTPException(
                 status_code=409,
                 detail={"error_code": "needs_dedicated", "message": "Las alertas a grupos de WhatsApp solo están disponibles para el plan ULTRA (número dedicado)."}
             )
-        if not payload.instance_name and acc.get("channel_name"):
+        if not payload.instance_name and not (grp and grp.get("instance_name")) and acc.get("channel_name"):
             target_instance = acc["channel_name"]
 
-        # Validar si el grupo pertenece a la cuenta indicada (o comparte instancia ULTRA / plataforma B2B)
+        # Validar si el grupo administrado está asignado exactamente a la cuenta indicada
         if grp:
-            allowed_codes = {acc["account_code"], acc.get("external_ref"), acc.get("name"), "global"}
+            allowed_codes = {acc["account_code"], acc.get("external_ref"), acc.get("name")}
             grp_client = (grp.get("client_code") or "").strip()
-            same_instance = bool(acc.get("channel_name") and grp.get("instance_name") == acc.get("channel_name"))
-            is_platform_scope = grp_client.startswith("cli_")
-            if grp_client and grp_client not in allowed_codes and not same_instance and not is_platform_scope:
+            if grp_client not in allowed_codes:
                 raise HTTPException(
                     status_code=403,
-                    detail={"error_code": "group_not_in_account", "message": "El grupo indicado no pertenece a la cuenta indicada."}
+                    detail={
+                        "error_code": "group_not_assigned",
+                        "message": "El grupo indicado no está asignado a la cuenta indicada.",
+                    },
                 )
 
         if publish:
@@ -584,26 +587,6 @@ async def _broadcast_pull_scheduler_worker():
 # Endpoints B2B Externos (/v1/broadcast/...)
 # ==============================================================================
 
-@router.post("/v1/broadcast/groups")
-async def v1_create_broadcast_group(
-    payload: CreateBroadcastGroupPayload,
-    _auth: bool = Depends(verify_v1_api_key)
-):
-    """Crea un grupo de WhatsApp en modo anuncio, genera QR y envía invitación por correo."""
-    return await _provision_broadcast_group_core(payload)
-
-
-@router.get("/v1/broadcast/groups")
-async def v1_list_broadcast_groups(
-    client_code: Optional[str] = Query(default=None),
-    _auth: bool = Depends(verify_v1_api_key)
-):
-    """Lista los grupos de difusión corporativos con enlace y QR en Base64."""
-    groups = list_broadcast_groups(client_code=client_code)
-    for g in groups:
-        g["qr_base64"] = generate_group_qr_base64(g.get("invite_url", ""))
-    return {"success": True, "groups": groups}
-
 
 @router.post("/v1/broadcast/groups/{group_code}/invite-email")
 async def v1_send_broadcast_group_email(
@@ -649,6 +632,181 @@ async def v1_publish_broadcast_report(
     return await _preview_or_publish_broadcast_core(payload, publish=True, idempotency_key=idempotency_key)
 
 
+class V1CreateBroadcastGroupPayload(BaseModel):
+    name: Optional[str] = None
+    subject: Optional[str] = None
+    account_code: Optional[str] = None
+    description: Optional[str] = ""
+    announce_only: bool = True
+    instance_name: Optional[str] = None
+
+
+class V1AssignBroadcastGroupPayload(BaseModel):
+    account_code: Optional[str] = None
+    force: bool = False
+
+
+def _build_accounts_lookup() -> Dict[str, Dict[str, Any]]:
+    lookup: Dict[str, Dict[str, Any]] = {}
+    for acc in list_accounts() or []:
+        for key in (acc.get("account_code"), acc.get("external_ref"), acc.get("tenant_name"), acc.get("name")):
+            if key:
+                lookup[str(key).strip()] = acc
+    return lookup
+
+
+def _format_v1_broadcast_group(bg: Dict[str, Any], accounts_lookup: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
+    lookup = accounts_lookup if accounts_lookup is not None else _build_accounts_lookup()
+    cc = (bg.get("client_code") or "").strip()
+    assigned_acc = lookup.get(cc) if cc and cc != "global" else None
+    p_list = bg.get("participants") or []
+    return {
+        "group_code": bg.get("group_code"),
+        "name": bg.get("subject") or "Canal de Difusión",
+        "subject": bg.get("subject") or "Canal de Difusión",
+        "jid": bg.get("group_jid") or "",
+        "invite_url": bg.get("invite_url") or "",
+        "participants": len(p_list) if isinstance(p_list, list) else 0,
+        "announce_only": bool(bg.get("announce_only", 1)),
+        "is_managed_broadcast": True,
+        "assigned": {
+            "account_code": assigned_acc["account_code"],
+            "external_ref": assigned_acc.get("external_ref"),
+            "tenant_name": assigned_acc.get("tenant_name"),
+        } if assigned_acc else None,
+    }
+
+
+def _resolve_account_any(ref: Optional[str]) -> Optional[Dict[str, Any]]:
+    clean = (ref or "").strip()
+    if not clean:
+        return None
+    return get_account(clean) or get_account_by_external_ref(clean)
+
+
+def _schedule_group_assignment_webhook(
+    event_type: str,
+    group_code: str,
+    account: Dict[str, Any],
+):
+    asyncio.create_task(
+        emit_vinzer_webhook(
+            event_type=event_type,
+            data={
+                "group_code": group_code,
+                "account_code": account["account_code"],
+                "external_ref": account.get("external_ref"),
+                "tenant_name": account.get("tenant_name"),
+            },
+            account=account,
+        )
+    )
+
+
+@router.get("/v1/broadcast/groups")
+async def v1_list_broadcast_groups(
+    assigned: Optional[bool] = Query(default=None),
+    client_code: Optional[str] = Query(default=None),
+    _auth: bool = Depends(verify_v1_api_key),
+):
+    """Lista todos los grupos administrados por EvoAPI y el tenant asignado (si tiene)."""
+    lookup = _build_accounts_lookup()
+    formatted = [_format_v1_broadcast_group(bg, lookup) for bg in list_broadcast_groups(client_code=client_code)]
+    if assigned is True:
+        formatted = [g for g in formatted if g["assigned"] is not None]
+    elif assigned is False:
+        formatted = [g for g in formatted if g["assigned"] is None]
+    return {"success": True, "total": len(formatted), "groups": formatted}
+
+
+@router.post("/v1/broadcast/groups", status_code=201)
+async def v1_create_broadcast_group(
+    payload: V1CreateBroadcastGroupPayload,
+    _auth: bool = Depends(verify_v1_api_key),
+):
+    """Crea un grupo de WhatsApp con la sesión Admin y opcionalmente lo asigna a un tenant."""
+    group_name = (payload.name or payload.subject or "").strip()
+    if not group_name:
+        raise HTTPException(status_code=400, detail={"error_code": "invalid_name", "message": "El campo 'name' es obligatorio."})
+
+    target_acc = None
+    client_code = "global"
+    if payload.account_code and payload.account_code.strip():
+        target_acc = _resolve_account_any(payload.account_code)
+        if not target_acc:
+            raise HTTPException(
+                status_code=404,
+                detail={"error_code": "account_not_found", "message": f"Cuenta '{payload.account_code}' no encontrada."},
+            )
+        client_code = target_acc.get("external_ref") or target_acc["account_code"]
+
+    create_payload = CreateBroadcastGroupPayload(
+        subject=group_name,
+        client_code=client_code,
+        description=payload.description or f"Canal Oficial de Alertas - {group_name}",
+        announce_only=payload.announce_only,
+        instance_name=payload.instance_name or EVOLUTION_INSTANCE,
+    )
+    res = await _provision_broadcast_group_core(create_payload)
+    grp = res.get("group") or get_broadcast_group(res.get("group_code", ""))
+    formatted = _format_v1_broadcast_group(grp)
+    if target_acc and grp:
+        _schedule_group_assignment_webhook("group.assigned", grp["group_code"], target_acc)
+    return {"success": True, "group": formatted}
+
+
+@router.patch("/v1/broadcast/groups/{group_code}")
+async def v1_assign_broadcast_group(
+    group_code: str,
+    payload: V1AssignBroadcastGroupPayload,
+    _auth: bool = Depends(verify_v1_api_key),
+):
+    """Asigna un grupo administrado a un único crematorio o lo deja libre (`account_code: null`)."""
+    grp = get_broadcast_group(group_code)
+    if not grp:
+        raise HTTPException(
+            status_code=404,
+            detail={"error_code": "group_not_found", "message": f"Grupo '{group_code}' no encontrado."},
+        )
+
+    lookup = _build_accounts_lookup()
+    prev_cc = (grp.get("client_code") or "").strip()
+    prev_acc = lookup.get(prev_cc) if prev_cc and prev_cc != "global" else None
+
+    # Desasignar (dejar libre)
+    if payload.account_code is None or not str(payload.account_code).strip():
+        updated = update_broadcast_group_record(group_code=group_code, client_code="global")
+        if prev_acc:
+            _schedule_group_assignment_webhook("group.unassigned", group_code, prev_acc)
+        return {"success": True, "group": _format_v1_broadcast_group(updated)}
+
+    # Asignar a un tenant
+    target_acc = _resolve_account_any(payload.account_code)
+    if not target_acc:
+        raise HTTPException(
+            status_code=404,
+            detail={"error_code": "account_not_found", "message": f"Cuenta '{payload.account_code}' no encontrada."},
+        )
+
+    if prev_acc and prev_acc["account_code"] != target_acc["account_code"] and not payload.force:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error_code": "group_already_assigned",
+                "message": f"El grupo ya está asignado a {prev_acc.get('tenant_name') or prev_acc['account_code']}.",
+            },
+        )
+
+    new_cc = target_acc.get("external_ref") or target_acc["account_code"]
+    updated = update_broadcast_group_record(group_code=group_code, client_code=new_cc)
+    if prev_acc and prev_acc["account_code"] != target_acc["account_code"]:
+        _schedule_group_assignment_webhook("group.unassigned", group_code, prev_acc)
+    if not prev_acc or prev_acc["account_code"] != target_acc["account_code"]:
+        _schedule_group_assignment_webhook("group.assigned", group_code, target_acc)
+
+    return {"success": True, "group": _format_v1_broadcast_group(updated)}
+
+
 # ==============================================================================
 # Endpoints UI Dashboard (/api/ui/broadcast/...)
 # ==============================================================================
@@ -682,6 +840,10 @@ async def ui_update_broadcast_group(group_code: str, payload: Dict[str, Any]):
         if not grp:
             raise HTTPException(status_code=404, detail="Grupo no encontrado")
 
+        lookup = _build_accounts_lookup()
+        prev_cc = (grp.get("client_code") or "").strip()
+        prev_acc = lookup.get(prev_cc) if prev_cc and prev_cc != "global" else None
+
         updated = update_broadcast_group_record(
             group_code=group_code,
             client_code=payload.get("client_code"),
@@ -692,6 +854,15 @@ async def ui_update_broadcast_group(group_code: str, payload: Dict[str, Any]):
             default_template_code=payload.get("default_template_code"),
             default_send_mode=payload.get("default_send_mode")
         )
+
+        if "client_code" in payload:
+            new_cc = (updated.get("client_code") or "").strip()
+            new_acc = lookup.get(new_cc) if new_cc and new_cc != "global" else None
+            if prev_acc and (not new_acc or prev_acc["account_code"] != new_acc["account_code"]):
+                _schedule_group_assignment_webhook("group.unassigned", group_code, prev_acc)
+            if new_acc and (not prev_acc or prev_acc["account_code"] != new_acc["account_code"]):
+                _schedule_group_assignment_webhook("group.assigned", group_code, new_acc)
+
         return {"success": True, "message": "Grupo actualizado exitosamente", "group": updated}
     except HTTPException:
         raise

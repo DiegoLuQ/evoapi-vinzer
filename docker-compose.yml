@@ -13,7 +13,7 @@ services:
       - evolution_net
 
   evolution-api:
-    image: evoapicloud/evolution-api:latest
+    image: evoapicloud/evolution-api:v2.3.8
     container_name: evolution_api
     restart: always
     ports:
@@ -49,9 +49,9 @@ services:
       - DATABASE_SAVE_DATA_CHATS=false
       - DATABASE_SAVE_DATA_HISTORIC=false
 
-      # Cache Redis & Pruning Local Memory
-      - CACHE_LOCAL_ENABLED=false
-      - CACHE_REDIS_ENABLED=true
+      # Cache local en memoria (evita desincronización de SenderKey en grupos con Redis)
+      - CACHE_LOCAL_ENABLED=true
+      - CACHE_REDIS_ENABLED=false
       - CACHE_REDIS_URI=redis://redis:6379/1
       - CACHE_REDIS_PREFIX_KEY=evolution
       - CACHE_REDIS_SAVE_INSTANCES=true

@@ -11,7 +11,7 @@ import { LogsTab } from './components/LogsTab';
 import { AiProvidersTab } from './components/AiProvidersTab';
 import { api } from './services/api';
 import type { SystemAlert, ApiClient } from './types';
-import { AlertTriangle, Check, ArrowLeft, Building2, Radio } from 'lucide-react';
+import { AlertTriangle, Check, ArrowLeft, Building2, Radio, CheckCircle2, XCircle, RefreshCw, ArrowRight } from 'lucide-react';
 
 export function App() {
   const [currentUser, setCurrentUser] = useState<{ username: string; role: string } | null>(null);
@@ -19,6 +19,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState('sessions');
   const [selectedPlatform, setSelectedPlatform] = useState<ApiClient | null>(null);
   const [alerts, setAlerts] = useState<SystemAlert[]>([]);
+  const [diagnostics, setDiagnostics] = useState<any | null>(null);
 
   useEffect(() => {
     api.getMe()
@@ -47,8 +48,18 @@ export function App() {
         setAlerts(data);
       } catch (_) {}
     };
+    const fetchDiagnostics = async () => {
+      try {
+        const d = await api.getSystemDiagnostics();
+        setDiagnostics(d);
+      } catch (_) {}
+    };
     fetchAlerts();
-    const interval = setInterval(fetchAlerts, 10000);
+    fetchDiagnostics();
+    const interval = setInterval(() => {
+      fetchAlerts();
+      fetchDiagnostics();
+    }, 15000);
     return () => clearInterval(interval);
   }, [currentUser]);
 
@@ -98,6 +109,81 @@ export function App() {
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full space-y-6">
+        {/* Diagnóstico en vivo del sistema */}
+        {diagnostics && diagnostics.checks && (
+          diagnostics.overall === 'ok' ? (
+            <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-xl px-4 py-2 flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-emerald-300">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>
+                  <strong>Sistema operativo:</strong>{' '}
+                  {diagnostics.open_instances?.length || 0} línea(s) WhatsApp conectada(s) y configuraciones verificadas.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    setDiagnostics(await api.getSystemDiagnostics());
+                  } catch (_) {}
+                }}
+                className="text-[11px] text-slate-400 hover:text-white flex items-center gap-1 cursor-pointer shrink-0"
+                title="Volver a verificar conexiones"
+              >
+                <RefreshCw className="w-3 h-3" /> Verificar
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {diagnostics.checks
+                .filter((c: any) => c.status !== 'ok')
+                .map((c: any) => {
+                  const isSameTab = !selectedPlatform && activeTab === c.target_tab;
+                  return (
+                    <div
+                      key={c.id}
+                      className={`rounded-xl border px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+                        c.status === 'error'
+                          ? 'bg-rose-500/10 border-rose-500/35 text-rose-200'
+                          : 'bg-amber-500/10 border-amber-500/35 text-amber-200'
+                      }`}
+                    >
+                      <div className="flex items-start sm:items-center gap-2.5">
+                        {c.status === 'error' ? (
+                          <XCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5 sm:mt-0" />
+                        ) : (
+                          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+                        )}
+                        <div>
+                          <span className="font-bold">{c.title}: </span>
+                          <span className="opacity-90">{c.detail}</span>
+                        </div>
+                      </div>
+                      {c.target_tab && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (selectedPlatform) setSelectedPlatform(null);
+                            setActiveTab(c.target_tab);
+                            setTimeout(() => {
+                              document
+                                .getElementById('evo-tab-content')
+                                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }, 60);
+                          }}
+                          className="evo-btn-secondary text-[11px] px-3 py-1.5 flex items-center gap-1 cursor-pointer shrink-0 self-start sm:self-auto"
+                        >
+                          <span>{isSameTab ? 'Ver abajo' : 'Ir a revisar'}</span>
+                          <ArrowRight className={`w-3 h-3 text-emerald-400 ${isSameTab ? 'rotate-90' : ''}`} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          )
+        )}
+
         {/* Banner contextual de plataforma activa */}
         {selectedPlatform && (
           <div className="bg-[#111827] border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -161,19 +247,21 @@ export function App() {
         )}
 
         {/* Contenido de la Pestaña Activa */}
-        {activeTab === 'sessions' && <SessionsTab />}
-        {activeTab === 'clients' && (
-          <PlatformClientsTab
-            onSelectPlatform={handleSelectPlatform}
-            onGoToSessions={() => setActiveTab('sessions')}
-          />
-        )}
-        {activeTab === 'broadcast' && <BroadcastGroupsTab />}
-        {activeTab === 'ai' && <AiProvidersTab />}
-        {activeTab === 'accounts' && <AccountsTab />}
-        {activeTab === 'phases' && <PhasesTab />}
-        {activeTab === 'chat' && <ChatTab selectedPlatform={selectedPlatform} />}
-        {activeTab === 'logs' && <LogsTab />}
+        <div id="evo-tab-content" className="scroll-mt-16">
+          {activeTab === 'sessions' && <SessionsTab />}
+          {activeTab === 'clients' && (
+            <PlatformClientsTab
+              onSelectPlatform={handleSelectPlatform}
+              onGoToSessions={() => setActiveTab('sessions')}
+            />
+          )}
+          {activeTab === 'broadcast' && <BroadcastGroupsTab />}
+          {activeTab === 'ai' && <AiProvidersTab />}
+          {activeTab === 'accounts' && <AccountsTab />}
+          {activeTab === 'phases' && <PhasesTab />}
+          {activeTab === 'chat' && <ChatTab selectedPlatform={selectedPlatform} />}
+          {activeTab === 'logs' && <LogsTab />}
+        </div>
       </main>
 
       <footer className="border-t border-slate-800/80 bg-[#0b1120] py-4 px-4 text-center text-[11px] text-slate-500">
