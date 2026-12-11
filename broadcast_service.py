@@ -458,9 +458,14 @@ def extract_report_structure(
                 "items": c_items,
             }
 
-    # Clasificar cada métrica con su semáforo e ícono
+    # Clasificar cada métrica con su semáforo e ícono (deduplicando etiquetas repetidas entre rows y raíz)
     metrics: List[Dict[str, Any]] = []
+    seen_metric_labels = {"fecha", "date"}
     for label, val in raw_items:
+        norm_lbl = str(label or "").strip().lower()
+        if not norm_lbl or norm_lbl in seen_metric_labels:
+            continue
+        seen_metric_labels.add(norm_lbl)
         pct = _parse_percentage(val)
         status = "info"
         icon = "🔹"
@@ -572,7 +577,16 @@ def render_report_text(
             lines.append(f"• *{ci['label']}:* {ci['display']}")
         lines.append("")
 
+    seen_text_labels = {
+        str(k.get("label") or "").strip().lower()
+        for k in structure.get("kpis", [])
+    } | {"fecha", "date"}
     for m in structure.get("metrics", []):
+        m_lbl = str(m.get("label") or "").strip().lower()
+        if m_lbl and m_lbl in seen_text_labels:
+            continue
+        if m_lbl:
+            seen_text_labels.add(m_lbl)
         lines.append(f"{m['icon']} *{m['label']}:* {m['value']}")
     lines.append("")
     lines.append(f"_{structure['footer']}_")
