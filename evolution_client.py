@@ -714,11 +714,23 @@ class EvolutionClient:
             raw_id = str(p.get("id") or p.get("jid") or "").strip()
             if not raw_id:
                 continue
-            phone_part = raw_id.split("@")[0].split(":")[0]
+            is_lid = raw_id.endswith("@lid")
+            # Buscar si Evolution API entrega el número real en phoneNumber / pn / jid alternativo
+            alt_phone_raw = (
+                p.get("phoneNumber")
+                or p.get("pn")
+                or (p.get("jid") if p.get("jid") and str(p.get("jid")).endswith("@s.whatsapp.net") else "")
+                or (raw_id if not is_lid else "")
+            )
+            phone_part = str(alt_phone_raw).split("@")[0].split(":")[0]
+            phone_digits = "".join(ch for ch in phone_part if ch.isdigit())
+            lid_part = raw_id.split("@")[0].split(":")[0] if is_lid else ""
             admin_role = p.get("admin")  # 'superadmin' | 'admin' | None
             normalized.append({
                 "id": raw_id,
-                "phone": phone_part,
+                "phone": phone_digits,
+                "lid": lid_part,
+                "is_lid": is_lid and not bool(phone_digits),
                 "admin": admin_role if admin_role in ("admin", "superadmin") else None,
                 "name": str(p.get("name") or p.get("notify") or "").strip(),
             })
@@ -738,9 +750,15 @@ class EvolutionClient:
 
         formatted = []
         for p in participants:
-            clean = "".join(ch for ch in str(p) if ch.isdigit())
-            if clean:
-                formatted.append(f"{clean}@s.whatsapp.net")
+            val = str(p).strip()
+            if not val:
+                continue
+            if "@" in val:
+                formatted.append(val)
+            else:
+                clean = "".join(ch for ch in val if ch.isdigit())
+                if clean:
+                    formatted.append(f"{clean}@s.whatsapp.net")
         if not formatted:
             return {"success": False, "error": "Debes indicar al menos un número de teléfono válido."}
 

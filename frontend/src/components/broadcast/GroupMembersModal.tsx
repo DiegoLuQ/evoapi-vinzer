@@ -80,19 +80,21 @@ export const GroupMembersModal: React.FC<GroupMembersModalProps> = ({
   };
 
   const handleParticipantAction = async (
-    phone: string,
+    participant: any,
     action: 'remove' | 'promote' | 'demote'
   ) => {
+    const targetId = participant.id || participant.phone;
+    const displayLabel = participant.phone ? `+${participant.phone}` : `LID ${participant.lid || targetId}`;
     if (
       action === 'remove' &&
-      !confirm(`¿Eliminar a +${phone} del grupo "${group.subject}"?`)
+      !confirm(`¿Eliminar a ${displayLabel} del grupo "${group.subject}"?`)
     ) {
       return;
     }
-    setActionPhone(phone);
+    setActionPhone(targetId);
     setError(null);
     try {
-      const res = await api.updateBroadcastGroupParticipant(group.group_code, action, phone);
+      const res = await api.updateBroadcastGroupParticipant(group.group_code, action, targetId);
       setParticipants(Array.isArray(res.participants) ? res.participants : []);
       onUpdated?.();
     } catch (err: any) {
@@ -107,6 +109,7 @@ export const GroupMembersModal: React.FC<GroupMembersModalProps> = ({
     const q = searchTerm.toLowerCase();
     return (
       (p.phone || '').includes(q) ||
+      (p.lid || '').includes(q) ||
       (p.name || '').toLowerCase().includes(q) ||
       (p.tenant?.tenant_name || '').toLowerCase().includes(q) ||
       (p.tenant?.external_ref || '').toLowerCase().includes(q)
@@ -216,7 +219,8 @@ export const GroupMembersModal: React.FC<GroupMembersModalProps> = ({
             filtered.map((m) => {
               const isSuperAdmin = m.admin === 'superadmin';
               const isAdmin = m.admin === 'admin' || isSuperAdmin;
-              const isBusy = actionPhone === m.phone;
+              const targetId = m.id || m.phone;
+              const isBusy = actionPhone === targetId;
 
               return (
                 <div
@@ -225,9 +229,18 @@ export const GroupMembersModal: React.FC<GroupMembersModalProps> = ({
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono text-xs font-bold text-white">
-                        +{m.phone}
-                      </span>
+                      {m.phone ? (
+                        <span className="font-mono text-xs font-bold text-white">
+                          +{m.phone}
+                        </span>
+                      ) : (
+                        <span
+                          className="font-mono text-xs font-semibold text-slate-300"
+                          title="WhatsApp oculta el número real en este grupo usando un identificador privado LID"
+                        >
+                          LID {m.lid || m.id}
+                        </span>
+                      )}
                       {m.name && (
                         <span className="text-xs text-slate-400 truncate">
                           ({m.name})
@@ -261,7 +274,7 @@ export const GroupMembersModal: React.FC<GroupMembersModalProps> = ({
                         <button
                           type="button"
                           disabled={isBusy}
-                          onClick={() => handleParticipantAction(m.phone, 'demote')}
+                          onClick={() => handleParticipantAction(m, 'demote')}
                           className="evo-btn-secondary text-[11px] px-2.5 py-1.5 flex items-center gap-1 cursor-pointer disabled:opacity-50"
                           title="Quitar permisos de administrador"
                         >
@@ -272,7 +285,7 @@ export const GroupMembersModal: React.FC<GroupMembersModalProps> = ({
                         <button
                           type="button"
                           disabled={isBusy}
-                          onClick={() => handleParticipantAction(m.phone, 'promote')}
+                          onClick={() => handleParticipantAction(m, 'promote')}
                           className="evo-btn-secondary text-[11px] px-2.5 py-1.5 flex items-center gap-1 cursor-pointer disabled:opacity-50"
                           title="Asignar como administrador del grupo"
                         >
@@ -283,7 +296,7 @@ export const GroupMembersModal: React.FC<GroupMembersModalProps> = ({
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => handleParticipantAction(m.phone, 'remove')}
+                        onClick={() => handleParticipantAction(m, 'remove')}
                         className="p-1.5 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/25 transition cursor-pointer disabled:opacity-50"
                         title="Eliminar miembro del grupo"
                       >
