@@ -283,10 +283,13 @@ async def _preview_or_publish_broadcast_core(
         if not payload.instance_name and acc.get("channel_name"):
             target_instance = acc["channel_name"]
 
-        # Validar si el grupo pertenece a la cuenta indicada
+        # Validar si el grupo pertenece a la cuenta indicada (o comparte instancia ULTRA / plataforma B2B)
         if grp:
             allowed_codes = {acc["account_code"], acc.get("external_ref"), acc.get("name"), "global"}
-            if grp.get("client_code") and grp.get("client_code") not in allowed_codes:
+            grp_client = (grp.get("client_code") or "").strip()
+            same_instance = bool(acc.get("channel_name") and grp.get("instance_name") == acc.get("channel_name"))
+            is_platform_scope = grp_client.startswith("cli_")
+            if grp_client and grp_client not in allowed_codes and not same_instance and not is_platform_scope:
                 raise HTTPException(
                     status_code=403,
                     detail={"error_code": "group_not_in_account", "message": "El grupo indicado no pertenece a la cuenta indicada."}
