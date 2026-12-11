@@ -285,16 +285,17 @@ async def _preview_or_publish_broadcast_core(
         if not payload.instance_name and not (grp and grp.get("instance_name")) and acc.get("channel_name"):
             target_instance = acc["channel_name"]
 
-        # Validar si el grupo administrado está asignado exactamente a la cuenta indicada
+        # Validar aislamiento: si el grupo está asignado a un dueño específico, debe coincidir con la cuenta;
+        # si el grupo es 'global' (compartido multi-empresa/multi-programa), se permite con trazabilidad.
         if grp:
-            allowed_codes = {acc["account_code"], acc.get("external_ref"), acc.get("name")}
+            allowed_codes = {acc["account_code"], acc.get("external_ref"), acc.get("name"), "global"}
             grp_client = (grp.get("client_code") or "").strip()
-            if grp_client not in allowed_codes:
+            if grp_client and grp_client not in allowed_codes:
                 raise HTTPException(
                     status_code=403,
                     detail={
                         "error_code": "group_not_assigned",
-                        "message": "El grupo indicado no está asignado a la cuenta indicada.",
+                        "message": "El grupo indicado está asignado a otra cuenta o empresa.",
                     },
                 )
 
