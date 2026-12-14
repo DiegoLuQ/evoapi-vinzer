@@ -339,7 +339,7 @@ def init_db():
             http_method VARCHAR(16) DEFAULT 'GET' NOT NULL,
             headers_json TEXT DEFAULT '{}',
             payload_json TEXT DEFAULT '{}',
-            schedule_time VARCHAR(16) DEFAULT '08:00' NOT NULL,
+            schedule_time VARCHAR(255) DEFAULT '08:00' NOT NULL,
             schedule_days VARCHAR(64) DEFAULT '1,2,3,4,5,6,7' NOT NULL,
             timezone VARCHAR(64) DEFAULT 'America/Santiago' NOT NULL,
             template_code VARCHAR(64) DEFAULT 'asistencia_sedes' NOT NULL,
@@ -383,6 +383,7 @@ def init_db():
         ALTER TABLE broadcast_dispatches ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(128);
         CREATE INDEX IF NOT EXISTS idx_broadcast_dispatches_idemp ON broadcast_dispatches(idempotency_key);
         ALTER TABLE broadcast_groups ADD COLUMN IF NOT EXISTS default_send_mode VARCHAR(32) DEFAULT 'both';
+        ALTER TABLE broadcast_pull_tasks ALTER COLUMN schedule_time TYPE VARCHAR(255);
 
         ALTER TABLE workflow_stages ADD COLUMN IF NOT EXISTS tenant_code VARCHAR(64) DEFAULT 'default';
 
