@@ -1203,7 +1203,7 @@ async def ui_test_pull_endpoint(payload: PullEndpointTestPayload):
         raise HTTPException(status_code=400, detail="La URL del endpoint no puede estar vacía")
 
     method = (payload.http_method or "GET").upper()
-    headers = payload.headers or {}
+    headers = _build_pull_hmac_headers(url, method, payload.headers or {})
     t0 = time.perf_counter()
     status_code = 0
     elapsed_ms = 0

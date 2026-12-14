@@ -522,13 +522,19 @@ ${pullForm.headers_text || '{}'}
                         </span>
                       </div>
 
-                      {pullTestResult.raw_json && (
+                      {pullTestResult.error && (
+                        <div className="bg-rose-500/10 border border-rose-500/30 rounded-lg p-3 text-xs font-mono text-rose-300 break-words">
+                          {pullTestResult.error}
+                        </div>
+                      )}
+
+                      {(pullTestResult.raw_json || pullTestResult.raw_data) && (
                         <div>
                           <span className="text-[11px] font-semibold text-slate-400 block mb-1">
                             Datos JSON Recibidos (Estructura de Columnas/Valores):
                           </span>
                           <pre className="bg-slate-900 border border-slate-800 rounded-lg p-3 text-[11px] font-mono text-emerald-300 overflow-x-auto max-h-48 scrollbar-thin">
-                            {JSON.stringify(pullTestResult.raw_json, null, 2)}
+                            {JSON.stringify(pullTestResult.raw_json || pullTestResult.raw_data, null, 2)}
                           </pre>
                         </div>
                       )}
