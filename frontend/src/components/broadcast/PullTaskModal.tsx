@@ -1,6 +1,7 @@
-import React from 'react';
-import { Clock, ArrowDownToLine, RefreshCw, Zap, Terminal, Check } from 'lucide-react';
-import type { BroadcastGroup, BroadcastPullTask, BroadcastTemplate } from '../../types';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Clock, ArrowDownToLine, RefreshCw, Zap, Terminal, Check, Bot, Download, Key } from 'lucide-react';
+import type { BroadcastGroup, BroadcastPullTask, BroadcastTemplate, ApiClient } from '../../types';
+import { api } from '../../services/api';
 
 interface PullTaskModalProps {
   selectedPullGroup: BroadcastGroup | null;
@@ -40,6 +41,131 @@ export const PullTaskModal: React.FC<PullTaskModalProps> = ({
   onTestEndpoint,
   onSave,
 }) => {
+  const [clients, setClients] = useState<ApiClient[]>([]);
+  const [includeRealKeys, setIncludeRealKeys] = useState(true);
+  const [copiedMd, setCopiedMd] = useState(false);
+
+  useEffect(() => {
+    if (!selectedPullGroup) return;
+    api.getClients()
+      .then((list) => setClients(Array.isArray(list) ? list : []))
+      .catch(() => setClients([]));
+  }, [selectedPullGroup]);
+
+  const linkedClient = useMemo(() => {
+    if (!selectedPullGroup?.client_code || selectedPullGroup.client_code === 'global') return null;
+    return (
+      clients.find(
+        (c) =>
+          c.client_code === selectedPullGroup.client_code ||
+          c.name === selectedPullGroup.client_code
+      ) || null
+    );
+  }, [clients, selectedPullGroup]);
+
+  const gatewayOrigin =
+    typeof window !== 'undefined' ? window.location.origin : 'https://gateway-evoapi.vinzer.cl';
+
+  const pullMarkdown = useMemo(() => {
+    if (!selectedPullGroup) return '';
+    const apiKeyVal =
+      includeRealKeys && linkedClient?.api_key ? linkedClient.api_key : '<TU_API_KEY_DE_CLIENTE>';
+    const webhookSecretVal =
+      includeRealKeys && linkedClient?.webhook_secret
+        ? linkedClient.webhook_secret
+        : '<TU_WEBHOOK_SECRET>';
+    const targetUrl =
+      (pullForm.endpoint_url || '').trim() || 'https://tu-plataforma.cl/api/evoapi/reporte';
+    const sched = (pullForm.schedule_time || '09:00, 14:00, 21:00').trim();
+
+    return `# Especificación de Integración PULL — EvoAPI → ${linkedClient?.name || selectedPullGroup.subject}
+
+Configura en tu plataforma (colegio, clínica, ISP, ERP o Vinzer) el endpoint que **EvoAPI** consultará automáticamente en los horarios programados para publicar en WhatsApp.
+
+## 1. Credenciales de Referencia (\`.env\`)
+\`\`\`env
+EVOAPI_URL=${gatewayOrigin}
+EVOAPI_GROUP_CODE=${selectedPullGroup.group_code}
+EVOAPI_API_KEY=${apiKeyVal}
+EVOAPI_WEBHOOK_SECRET=${webhookSecretVal}
+\`\`\`
+
+## 2. Cómo consultará EvoAPI a tu servidor
+- **Método:** \`${pullForm.http_method}\`
+- **URL configurada:** \`${targetUrl}\`
+- **Horarios (America/Santiago):** \`${sched}\`
+- **Timeout / Reintento:** \`15s\` (con \`1\` reintento automático)
+- **Grupo WhatsApp destino:** ${selectedPullGroup.subject} (\`${selectedPullGroup.group_code}\`)
+
+### Autenticación que envía EvoAPI en cada consulta
+1. **Headers configurados en la tarea:**
+\`\`\`json
+${pullForm.headers_text || '{}'}
+\`\`\`
+2. **Firma HMAC-SHA256 saliente (si tu endpoint la valida):**
+   - \`X-Evo-Timestamp\`: epoch en segundos (±300 s)
+   - \`X-Evo-Signature\`: \`sha256=HMAC_SHA256(EVOAPI_WEBHOOK_SECRET, "{timestamp}.${pullForm.http_method}.{path_de_la_url}")\`
+
+## 3. Respuesta JSON que debe devolver tu endpoint (\`200 OK\`)
+
+### Opción A — Tarjeta gráfica PNG + Texto (Métricas / KPIs / Gráficos)
+\`\`\`json
+{
+  "title": "Reporte Operacional Diario",
+  "subtitle": "${selectedPullGroup.subject}",
+  "kpis": [
+    { "label": "Indicador 1", "value": "94.5%", "color": "emerald" },
+    { "label": "Indicador 2", "value": "128", "color": "blue" }
+  ],
+  "bar": {
+    "title": "Detalle por Área",
+    "items": [
+      { "label": "Área A", "value": 95 },
+      { "label": "Área B", "value": 89 }
+    ]
+  },
+  "rows": [
+    { "label": "Estado", "value": "Operativo" },
+    { "label": "Responsable", "value": "Turno Mañana" }
+  ]
+}
+\`\`\`
+
+### Opción B — Resumen en texto directo (ideal para listas largas, ej. órdenes abiertas)
+\`\`\`json
+{
+  "enabled": true,
+  "total": 4,
+  "summary_text": "📋 Resumen (4)\\n• Item 1\\n• Item 2",
+  "dedupe_key": "digest_2026-12-13T09"
+}
+\`\`\`
+
+## 4. Reglas importantes
+- Si devuelves \`"enabled": false\` o \`"total": 0\`, **EvoAPI omite el envío** y no publica nada en WhatsApp.
+- Nunca incluyas datos sensibles innecesarios si el grupo es compartido.
+`;
+  }, [selectedPullGroup, linkedClient, includeRealKeys, gatewayOrigin, pullForm]);
+
+  const handleCopyMarkdown = () => {
+    navigator.clipboard.writeText(pullMarkdown);
+    setCopiedMd(true);
+    setTimeout(() => setCopiedMd(false), 2000);
+  };
+
+  const handleDownloadMarkdown = () => {
+    if (!selectedPullGroup) return;
+    const blob = new Blob([pullMarkdown], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `integracion-pull-${selectedPullGroup.group_code}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   if (!selectedPullGroup) return null;
 
   return (
@@ -80,6 +206,51 @@ export const PullTaskModal: React.FC<PullTaskModalProps> = ({
             <span className="bg-sky-500/10 text-sky-300 border border-sky-500/20 px-2.5 py-1 rounded-lg">
               group_code: <strong className="text-sky-200">{selectedPullGroup.group_code}</strong>
             </span>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            {linkedClient && (
+              <label
+                className="flex items-center gap-1.5 text-[11px] text-slate-300 bg-slate-900 border border-slate-800 px-2.5 py-1.5 rounded-xl cursor-pointer select-none"
+                title="Inyecta la API Key y Webhook Secret reales de la plataforma desde la BD"
+              >
+                <input
+                  type="checkbox"
+                  checked={includeRealKeys}
+                  onChange={(e) => setIncludeRealKeys(e.target.checked)}
+                  className="accent-emerald-500 rounded cursor-pointer"
+                />
+                <Key className="w-3 h-3 text-emerald-400" />
+                <span>Incluir API Keys de BD</span>
+              </label>
+            )}
+            <button
+              type="button"
+              onClick={handleCopyMarkdown}
+              className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition"
+              title="Copia el Markdown con el contrato PULL y credenciales para enviarlo al agente externo"
+            >
+              {copiedMd ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>¡Markdown Copiado!</span>
+                </>
+              ) : (
+                <>
+                  <Bot className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Copiar Markdown PULL</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadMarkdown}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-sky-300 border border-slate-700 text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition"
+              title="Descargar archivo .md de integración PULL"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>.md</span>
+            </button>
           </div>
         </div>
 
@@ -186,18 +357,35 @@ export const PullTaskModal: React.FC<PullTaskModalProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-800">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    ⏰ Horario de Consulta (Santiago)
+                    ⏰ Horarios de Consulta (Santiago, CL)
                   </label>
                   <input
-                    type="time"
+                    type="text"
                     required
                     value={pullForm.schedule_time}
                     onChange={(e) => setPullForm({ ...pullForm, schedule_time: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-amber-500"
+                    placeholder="09:00, 14:00, 21:00"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-amber-500"
                   />
+                  <div className="flex flex-wrap gap-1 mt-1.5">
+                    {[
+                      { label: '09:00 y 21:00', val: '09:00, 21:00' },
+                      { label: '09:00, 14:00, 21:00', val: '09:00, 14:00, 21:00' },
+                      { label: 'Cada 3h (09-21)', val: '09:00, 12:00, 15:00, 18:00, 21:00' },
+                    ].map((preset) => (
+                      <button
+                        key={preset.val}
+                        type="button"
+                        onClick={() => setPullForm({ ...pullForm, schedule_time: preset.val })}
+                        className="text-[10px] bg-slate-900 hover:bg-slate-800 text-sky-300 border border-slate-700 px-1.5 py-0.5 rounded cursor-pointer"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">

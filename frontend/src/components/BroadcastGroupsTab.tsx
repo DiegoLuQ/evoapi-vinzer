@@ -62,7 +62,7 @@ export const BroadcastGroupsTab: React.FC = () => {
   const [membersGroup, setMembersGroup] = useState<BroadcastGroup | null>(null);
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [docsModalOpen, setDocsModalOpen] = useState(false);
-  const [activeSubTab, setActiveSubTab] = useState<'groups' | 'studio' | 'history'>('groups');
+  const [activeSubTab, setActiveSubTab] = useState<'groups' | 'pulls' | 'studio' | 'history'>('groups');
   const [groupForm, setGroupForm] = useState({
     subject: '',
     client_code: '',
@@ -668,7 +668,7 @@ export const BroadcastGroupsTab: React.FC = () => {
         </div>
       </div>
 
-      {/* Sub-Navegación Segmentada (3 vistas separadas) */}
+      {/* Sub-Navegación Segmentada (4 vistas separadas) */}
       <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-1 border-b border-slate-800/80">
         <button
           type="button"
@@ -683,6 +683,22 @@ export const BroadcastGroupsTab: React.FC = () => {
           <span>Grupos & PULL</span>
           <span className="font-mono text-[10px] px-1.5 py-0.5 rounded-md bg-[#0b1120] border border-slate-800 text-slate-300">
             {groups.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('pulls')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${
+            activeSubTab === 'pulls'
+              ? 'bg-amber-500/12 border-amber-500/40 text-white'
+              : 'bg-[#111827] border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+          }`}
+        >
+          <ArrowDownToLine className={`w-3.5 h-3.5 ${activeSubTab === 'pulls' ? 'text-amber-400' : 'text-slate-500'}`} />
+          <span>Tabla PULL</span>
+          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded-md bg-[#0b1120] border border-slate-800 text-slate-300">
+            {pullTasks.length}
           </span>
         </button>
 
@@ -1174,6 +1190,293 @@ export const BroadcastGroupsTab: React.FC = () => {
           </div>
         )}
       </div>
+      )}
+
+      {/* Sección 2: Tabla Consolidada de Tareas PULL */}
+      {activeSubTab === 'pulls' && (
+        <div className="bg-[#111827] border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <ArrowDownToLine className="w-4 h-4 text-amber-400" />
+                Consultas Automáticas PULL ({pullTasks.length})
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Hora Chile (<span className="font-mono text-amber-300">America/Santiago</span>). Pulsa <strong className="text-amber-300">Ejecutar y Enviar</strong> para consultar el endpoint y publicar al instante en el grupo de WhatsApp.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {groups.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenPullModal(groups[0])}
+                  className="bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-xs font-semibold px-3 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer transition"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Nueva Consulta PULL
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={loadAll}
+                className="evo-btn-secondary text-xs px-3 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                Refrescar
+              </button>
+            </div>
+          </div>
+
+          {pullTasks.length === 0 ? (
+            <div className="bg-[#0b1120] border border-dashed border-slate-800 rounded-xl p-8 text-center space-y-2">
+              <p className="text-xs text-slate-400">
+                No hay tareas PULL registradas todavía.
+              </p>
+              {groups.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenPullModal(groups[0])}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-3 py-1.5 rounded-xl cursor-pointer transition"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Crear primera consulta PULL
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              {/* Vista Tarjetas en Móvil (< md) */}
+              <div className="md:hidden space-y-3">
+                {pullTasks.map((task) => {
+                  const targetGroup = groups.find((g) => g.group_code === task.group_code);
+                  return (
+                    <div
+                      key={task.task_code}
+                      className="bg-[#0b1120] border border-slate-800 rounded-xl p-3.5 space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-bold text-white">{task.name}</div>
+                          <div className="text-[11px] text-sky-400 font-mono mt-0.5">
+                            {targetGroup?.subject || task.group_code}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePullTask(task)}
+                          className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border cursor-pointer shrink-0 ${
+                            task.is_active
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                              : 'bg-slate-800 text-slate-400 border-slate-700'
+                          }`}
+                        >
+                          {task.is_active ? '🟢 Activa' : '⏸ Pausada'}
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 font-mono text-[10px] text-slate-300 bg-slate-950/70 p-1.5 rounded-lg border border-slate-800">
+                        <span className="text-purple-400 font-bold shrink-0">[{task.http_method}]</span>
+                        <span className="truncate flex-1">{task.endpoint_url}</span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                        <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono font-bold px-2 py-0.5 rounded-md">
+                          ⏰ {task.schedule_time} hrs
+                        </span>
+                        <span className="font-mono text-slate-400 bg-slate-900 px-2 py-0.5 rounded">
+                          {task.schedule_days === '1,2,3,4,5,6,7' ? 'Todos los días' : `Días: ${task.schedule_days}`}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+                        <span className="text-[10px] font-mono text-slate-400">
+                          {task.last_run_status === 'success'
+                            ? `✔ ${task.last_run_at?.slice(0, 16).replace('T', ' ') || 'OK'}`
+                            : task.last_run_status === 'error'
+                            ? `✖ ${task.last_run_at?.slice(0, 16).replace('T', ' ') || 'Error'}`
+                            : '⚪ Sin ejecuciones'}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={runningTaskId === task.task_code}
+                            onClick={() => handleRunPullTask(task)}
+                            className="bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            {runningTaskId === task.task_code ? (
+                              <RefreshCw className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Play className="w-3 h-3" />
+                            )}
+                            Ejecutar y Enviar
+                          </button>
+                          {targetGroup && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenPullModal(targetGroup, task)}
+                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer"
+                              title="Editar tarea PULL"
+                            >
+                              <Edit2 className="w-3 h-3" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePullTask(task.task_code)}
+                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 border border-slate-700 cursor-pointer"
+                            title="Eliminar tarea"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Vista Tabla en Desktop (md+) */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-800 text-[11px] text-slate-400 uppercase">
+                      <th className="py-2.5 px-3">Tarea & Endpoint</th>
+                      <th className="py-2.5 px-3">Grupo WhatsApp</th>
+                      <th className="py-2.5 px-3">Horarios (Chile)</th>
+                      <th className="py-2.5 px-3">Estado</th>
+                      <th className="py-2.5 px-3">Última Ejecución</th>
+                      <th className="py-2.5 px-3 text-right">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/70">
+                    {pullTasks.map((task) => {
+                      const targetGroup = groups.find((g) => g.group_code === task.group_code);
+                      return (
+                        <tr key={task.task_code} className="hover:bg-slate-900/50 transition">
+                          <td className="py-3 px-3 max-w-[280px]">
+                            <div className="font-bold text-white flex items-center gap-1.5">
+                              <span className="truncate">{task.name}</span>
+                              <span className="text-[10px] font-mono text-sky-400 bg-sky-500/10 border border-sky-500/20 px-1.5 py-0.5 rounded shrink-0">
+                                {task.template_code}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 mt-1 font-mono text-[10px] text-slate-400">
+                              <span className="text-purple-400 font-bold shrink-0">[{task.http_method}]</span>
+                              <span className="truncate" title={task.endpoint_url}>
+                                {task.endpoint_url}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => copyToClipboard(task.endpoint_url, `tbl_url_${task.task_code}`)}
+                                className="p-0.5 hover:text-white shrink-0 text-slate-500 cursor-pointer"
+                                title="Copiar URL"
+                              >
+                                {copiedKey === `tbl_url_${task.task_code}` ? (
+                                  <Check className="w-3 h-3 text-emerald-400" />
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
+                              </button>
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-3">
+                            <div className="font-semibold text-slate-200">
+                              {targetGroup?.subject || 'Grupo desconocido'}
+                            </div>
+                            <div className="font-mono text-[10px] text-sky-400 mt-0.5">
+                              {task.group_code}
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-3">
+                            <div className="inline-flex items-center gap-1 bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono font-bold text-[11px] px-2 py-0.5 rounded-md">
+                              ⏰ {task.schedule_time}
+                            </div>
+                            <div className="text-[10px] font-mono text-slate-400 mt-1">
+                              {task.schedule_days === '1,2,3,4,5,6,7' ? 'Todos los días' : `Días: ${task.schedule_days}`}
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-3">
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePullTask(task)}
+                              className={`text-[10px] font-bold px-2.5 py-1 rounded-full border transition cursor-pointer ${
+                                task.is_active
+                                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30'
+                                  : 'bg-slate-800 text-slate-400 border-slate-700 hover:bg-slate-700'
+                              }`}
+                              title="Alternar estado activo/pausa"
+                            >
+                              {task.is_active ? '🟢 Activa' : '⏸ Pausada'}
+                            </button>
+                          </td>
+
+                          <td className="py-3 px-3 font-mono text-[11px]">
+                            {task.last_run_status === 'success' ? (
+                              <span
+                                className="text-emerald-400 flex items-center gap-1"
+                                title={task.last_run_result || ''}
+                              >
+                                ✔ {task.last_run_at?.slice(0, 16).replace('T', ' ') || 'OK'}
+                              </span>
+                            ) : task.last_run_status === 'error' ? (
+                              <span
+                                className="text-rose-400 flex items-center gap-1"
+                                title={task.last_run_result || ''}
+                              >
+                                ✖ {task.last_run_at?.slice(0, 16).replace('T', ' ') || 'Error'}
+                              </span>
+                            ) : (
+                              <span className="text-slate-500">⚪ Sin ejecuciones</span>
+                            )}
+                          </td>
+
+                          <td className="py-3 px-3">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                disabled={runningTaskId === task.task_code}
+                                onClick={() => handleRunPullTask(task)}
+                                className="bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                title="Consultar endpoint ahora y enviar resultado al grupo de WhatsApp"
+                              >
+                                {runningTaskId === task.task_code ? (
+                                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-300" />
+                                ) : (
+                                  <Play className="w-3.5 h-3.5 text-amber-400" />
+                                )}
+                                Ejecutar y Enviar
+                              </button>
+                              {targetGroup && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenPullModal(targetGroup, task)}
+                                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer"
+                                  title="Editar tarea PULL"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePullTask(task.task_code)}
+                                className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 border border-slate-700 cursor-pointer"
+                                title="Eliminar tarea"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
       )}
 
       {/* Sección 2: Estudio de Reportes (JSON o HTML -> Imagen PNG + WhatsApp) */}

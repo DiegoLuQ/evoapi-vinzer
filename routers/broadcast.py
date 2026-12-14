@@ -5,11 +5,14 @@ Gestiona grupos de anuncios, renderizado de reportes a PNG y tareas programadas.
 import os
 import re
 import time
+import hmac
+import hashlib
 import base64
 import secrets
 import asyncio
 from datetime import datetime
 from typing import Optional, List, Dict, Any
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 import httpx
 from fastapi import APIRouter, HTTPException, Depends, Query, Request, Header
@@ -59,6 +62,7 @@ from database import (
     sanitize_phone,
     now_santiago_iso,
 )
+from core.config import VINZER_GLOBAL_WEBHOOK_SECRET
 from core.workers import emit_vinzer_webhook
 
 EVOLUTION_API_URL = os.getenv("EVOLUTION_API_URL", "http://127.0.0.1:8085")
@@ -484,8 +488,33 @@ async def _preview_or_publish_broadcast_core(
     }
 
 
+def _build_pull_hmac_headers(url: str, method: str, existing_headers: Dict[str, Any]) -> Dict[str, str]:
+    """Agrega firma HMAC-SHA256 saliente (`X-Evo-Timestamp`, `X-Evo-Signature`) si hay secreto configurado."""
+    out = {str(k): str(v) for k, v in (existing_headers or {}).items()}
+    if any(k.lower() == "x-evo-signature" for k in out):
+        return out
+
+    secret = ""
+    path = urlsplit(url).path or "/"
+    m_acc = re.search(r"/accounts/([^/]+)/", path)
+    if m_acc:
+        acc = _resolve_account_any(m_acc.group(1))
+        if acc and acc.get("webhook_secret"):
+            secret = str(acc["webhook_secret"]).strip()
+    if not secret:
+        secret = (VINZER_GLOBAL_WEBHOOK_SECRET or "").strip()
+
+    if secret:
+        ts = str(int(time.time()))
+        msg = f"{ts}.{method.upper()}.{path}"
+        sig = hmac.new(secret.encode("utf-8"), msg.encode("utf-8"), hashlib.sha256).hexdigest()
+        out["X-Evo-Timestamp"] = ts
+        out["X-Evo-Signature"] = f"sha256={sig}"
+    return out
+
+
 async def execute_broadcast_pull_task(task_code: str, force: bool = False) -> Dict[str, Any]:
-    """Ejecuta una tarea PULL (consulta al endpoint externo y publicación en el grupo de WhatsApp)."""
+    """Ejecuta una tarea PULL (consulta al endpoint externo con 1 reintento y firma HMAC, y publica en WhatsApp)."""
     task = get_broadcast_pull_task(task_code)
     if not task:
         raise HTTPException(status_code=404, detail="Tarea PULL no encontrada")
@@ -498,7 +527,7 @@ async def execute_broadcast_pull_task(task_code: str, force: bool = False) -> Di
         return {"success": False, "error": "URL vacía"}
 
     method = (task.get("http_method") or "GET").upper()
-    headers = task.get("headers") or {}
+    raw_headers = task.get("headers") or {}
     payload = task.get("payload") or {}
 
     t0 = time.perf_counter()
@@ -506,37 +535,63 @@ async def execute_broadcast_pull_task(task_code: str, force: bool = False) -> Di
     raw_data = None
     err_detail = ""
 
-    try:
-        async with httpx.AsyncClient(timeout=25.0, verify=False) as client:
-            if method == "POST":
-                resp = await client.post(url, headers=headers, json=payload)
-            else:
-                resp = await client.get(url, headers=headers)
-            status_code = resp.status_code
-            elapsed_ms = int((time.perf_counter() - t0) * 1000)
-            try:
-                raw_data = resp.json()
-            except Exception:
-                raw_data = {"response_text": resp.text[:1000]}
-            if status_code >= 400:
+    for attempt in range(2):
+        headers = _build_pull_hmac_headers(url, method, raw_headers)
+        err_detail = ""
+        try:
+            async with httpx.AsyncClient(timeout=15.0, verify=False) as client:
+                if method == "POST":
+                    resp = await client.post(url, headers=headers, json=payload)
+                else:
+                    resp = await client.get(url, headers=headers)
+                status_code = resp.status_code
+                try:
+                    raw_data = resp.json()
+                except Exception:
+                    raw_data = {"response_text": resp.text[:1000]}
+                if status_code < 400:
+                    break
                 err_detail = f"Endpoint respondió HTTP {status_code}: {resp.text[:200]}"
-    except Exception as e:
-        elapsed_ms = int((time.perf_counter() - t0) * 1000)
-        err_detail = f"Conexión fallida ({type(e).__name__}): {str(e)[:250]}"
+                if status_code < 500:
+                    break
+        except Exception as e:
+            err_detail = f"Conexión fallida ({type(e).__name__}): {str(e)[:250]}"
+        if attempt == 0:
+            await asyncio.sleep(2)
+
+    elapsed_ms = int((time.perf_counter() - t0) * 1000)
 
     if err_detail:
         record_pull_task_execution(task_code, status="error", result_summary=f"HTTP {status_code} ({elapsed_ms}ms): {err_detail}")
         return {"success": False, "error": err_detail, "status_code": status_code, "elapsed_ms": elapsed_ms}
 
     report_data = raw_data if isinstance(raw_data, dict) else {"data": raw_data}
+
+    # Reglas de silencio para digests (ej. Vinzer open-orders)
+    if report_data.get("enabled") is False:
+        record_pull_task_execution(task_code, status="skipped", result_summary=f"HTTP {status_code} ({elapsed_ms}ms) -> Omitido (enabled=false)")
+        return {"success": True, "skipped": True, "reason": "disabled", "status_code": status_code, "elapsed_ms": elapsed_ms}
+    if report_data.get("total") == 0:
+        record_pull_task_execution(task_code, status="skipped", result_summary=f"HTTP {status_code} ({elapsed_ms}ms) -> Omitido (0 órdenes abiertas)")
+        return {"success": True, "skipped": True, "reason": "empty", "status_code": status_code, "elapsed_ms": elapsed_ms}
+
+    target_group_code = (report_data.get("group_code") or task.get("group_code") or "").strip()
+    dedupe_key = str(report_data.get("dedupe_key") or "").strip() or None
+    summary_text = str(report_data.get("summary_text") or "").strip()
+    send_mode = task.get("send_mode") or "both"
+    if summary_text and not report_data.get("kpis") and not report_data.get("rows"):
+        send_mode = "text"
+
     pub_payload = BroadcastPublishPayload(
-        group_code=task.get("group_code"),
+        group_code=target_group_code,
+        account_code=report_data.get("account_code"),
         template_code=task.get("template_code") or "asistencia_sedes",
-        mode=task.get("send_mode") or "both",
-        data=report_data
+        mode=send_mode,
+        data=report_data,
+        custom_text=summary_text or None,
     )
 
-    publish_res = await _preview_or_publish_broadcast_core(pub_payload, publish=True)
+    publish_res = await _preview_or_publish_broadcast_core(pub_payload, publish=True, idempotency_key=dedupe_key)
     is_ok = bool(publish_res.get("success"))
     status_str = "success" if is_ok else "error"
     dispatch_id = publish_res.get("dispatch", {}).get("dispatch_id", "N/A")
@@ -545,6 +600,25 @@ async def execute_broadcast_pull_task(task_code: str, force: bool = False) -> Di
         summary += f" | {publish_res.get('error', 'Fallo de entrega')}"
 
     record_pull_task_execution(task_code, status=status_str, result_summary=summary)
+
+    if dedupe_key or report_data.get("account_code"):
+        acc_obj = _resolve_account_any(report_data.get("account_code"))
+        asyncio.create_task(
+            emit_vinzer_webhook(
+                event_type="message.sent" if is_ok else "message.failed",
+                data={
+                    "group_code": target_group_code,
+                    "dispatch_id": dispatch_id,
+                    "status": "sent" if is_ok else "failed",
+                    "metadata": {
+                        "kind": "open_orders_digest",
+                        "alert_key": dedupe_key or dispatch_id,
+                    },
+                },
+                account=acc_obj,
+            )
+        )
+
     return {
         "success": is_ok,
         "task_code": task_code,
@@ -555,8 +629,22 @@ async def execute_broadcast_pull_task(task_code: str, force: bool = False) -> Di
     }
 
 
+def _normalize_hhmm_slots(raw_schedule: str) -> set[str]:
+    slots: set[str] = set()
+    for part in str(raw_schedule or "08:00").split(","):
+        s = part.strip()
+        if not s:
+            continue
+        m = re.match(r"^(\d{1,2}):(\d{2})$", s)
+        if m:
+            hh, mm = int(m.group(1)), int(m.group(2))
+            if 0 <= hh <= 23 and 0 <= mm <= 59:
+                slots.add(f"{hh:02d}:{mm:02d}")
+    return slots or {"08:00"}
+
+
 async def _broadcast_pull_scheduler_worker():
-    """Worker en segundo plano para tareas PULL recurrentes."""
+    """Worker en segundo plano para tareas PULL recurrentes (soporta múltiples horarios en America/Santiago)."""
     await asyncio.sleep(8)
     print("[PULL-SCHEDULER] Worker de consulta periódica PULL iniciado (Timezone: America/Santiago).")
     while True:
@@ -568,11 +656,11 @@ async def _broadcast_pull_scheduler_worker():
 
             active_tasks = list_broadcast_pull_tasks(only_active=True)
             for t in active_tasks:
-                sched_time = (t.get("schedule_time") or "08:00").strip()
+                sched_slots = _normalize_hhmm_slots(t.get("schedule_time") or "08:00")
                 sched_days = [d.strip() for d in (t.get("schedule_days") or "1,2,3,4,5,6,7").split(",") if d.strip()]
                 last_run = str(t.get("last_run_at") or "")
 
-                if sched_time == curr_time and curr_day in sched_days:
+                if curr_time in sched_slots and curr_day in sched_days:
                     if not last_run.startswith(minute_prefix):
                         print(f"[PULL-SCHEDULER] Disparando tarea automática '{t['name']}' ({t['task_code']}) a las {curr_time}...")
                         try:
